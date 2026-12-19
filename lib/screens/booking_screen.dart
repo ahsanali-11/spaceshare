@@ -95,9 +95,6 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('Please login again.');
-      if (user.uid == widget.space.ownerId) {
-        throw Exception('You cannot book your own listing.');
-      }
 
       final currentProfile = ref.read(currentUserProvider);
       final renterName = currentProfile?.name.isNotEmpty == true

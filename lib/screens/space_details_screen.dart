@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -291,26 +290,14 @@ class SpaceDetailsScreen extends StatelessWidget {
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
-              child: Builder(
-                builder: (context) {
-                  final isOwnListing =
-                      FirebaseAuth.instance.currentUser?.uid == space.ownerId;
-                  return FilledButton(
-                    onPressed: isOwnListing
-                        ? null
-                        : () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => BookingScreen(space: space),
-                              ),
-                            ),
-                    child: Text(
-                      isOwnListing
-                          ? 'You own this listing'
-                          : 'Request booking',
-                    ),
-                  );
-                },
+              child: FilledButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => BookingScreen(space: space),
+                  ),
+                ),
+                child: const Text('Request booking'),
               ),
             ),
           ],

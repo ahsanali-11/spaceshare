@@ -18,7 +18,6 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  bool _switchingRole = false;
   bool _uploadingPhoto = false;
 
   Future<void> _pickProfilePhoto(AppUser currentUser) async {
@@ -48,33 +47,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
     } finally {
       if (mounted) setState(() => _uploadingPhoto = false);
-    }
-  }
-
-  Future<void> _toggleRole(AppUser currentUser, bool toOwner) async {
-    final nextRole = toOwner ? UserRole.owner : UserRole.renter;
-    if (currentUser.role == nextRole || _switchingRole) return;
-
-    setState(() => _switchingRole = true);
-    try {
-      final updatedUser = currentUser.copyWith(role: nextRole);
-      await FirebaseService().saveUser(updatedUser);
-      ref.read(currentUserProvider.notifier).state = updatedUser;
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            toOwner ? 'Switched to Owner mode' : 'Switched to Renter mode',
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not switch mode: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _switchingRole = false);
     }
   }
 
@@ -151,20 +123,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
           Card(
-            child: SwitchListTile(
-              secondary: Icon(
+            child: ListTile(
+              leading: Icon(
                 isOwner ? Icons.dashboard_outlined : Icons.search,
               ),
-              title: const Text('Owner mode'),
+              title: const Text('Account type'),
               subtitle: Text(
                 isOwner
-                    ? 'Active: Manage listings & requests'
-                    : 'Active: Renter mode (Browse & book spaces)',
+                    ? 'Owner (Manage listings & requests)'
+                    : 'Renter (Browse & book spaces)',
               ),
-              value: isOwner,
-              onChanged: _switchingRole
-                  ? null
-                  : (value) => _toggleRole(activeUser, value),
+              trailing: Text(
+                activeUser.role.name.toUpperCase(),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ),
           const SizedBox(height: 12),

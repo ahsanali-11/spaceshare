@@ -95,6 +95,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('Please login again.');
+      if (user.uid == widget.space.ownerId) {
+        throw Exception('You cannot book your own listing.');
+      }
 
       final currentProfile = ref.read(currentUserProvider);
       final renterName = currentProfile?.name.isNotEmpty == true
@@ -116,6 +119,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         status: BookingStatus.pending,
         note: note.text.trim(),
         renterName: renterName,
+        createdAt: DateTime.now(),
       );
 
       await FirebaseService().createBookingWithOverlapCheck(booking);
@@ -188,8 +192,22 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             Wrap(
               spacing: 6,
               runSpacing: 4,
-              children: (_unavailableDates.toList()..sort())
-                  .map((d) => Chip(label: Text(d)))
+              children: BookingLogic.groupDateRanges(_unavailableDates)
+                  .map(
+                    (r) => Chip(
+                      backgroundColor: Colors.red.shade50,
+                      side: BorderSide(color: Colors.red.shade300),
+                      avatar: Icon(
+                        Icons.event_busy,
+                        size: 16,
+                        color: Colors.red.shade800,
+                      ),
+                      label: Text(
+                        r,
+                        style: TextStyle(color: Colors.red.shade800),
+                      ),
+                    ),
+                  )
                   .toList(),
             ),
           ],

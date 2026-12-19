@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -6,6 +7,7 @@ import '../core/external_launcher.dart';
 import '../core/space_image.dart';
 import '../core/space_map.dart';
 import '../data/firebase_service.dart';
+import '../domain/booking_logic.dart';
 import '../domain/models.dart';
 import 'booking_screen.dart';
 
@@ -202,12 +204,11 @@ class SpaceDetailsScreen extends StatelessWidget {
               future: FirebaseService().getBookedDates(space.id),
               builder: (context, snapshot) {
                 final booked = snapshot.data ?? const <String>[];
-                final unavailable = {
+                final ranges = BookingLogic.groupDateRanges({
                   ...space.blockedDates,
                   ...booked,
-                }.toList()
-                  ..sort();
-                if (unavailable.isEmpty) return const SizedBox.shrink();
+                });
+                if (ranges.isEmpty) return const SizedBox.shrink();
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -220,16 +221,20 @@ class SpaceDetailsScreen extends StatelessWidget {
                     Wrap(
                       spacing: 6,
                       runSpacing: 4,
-                      children: unavailable
+                      children: ranges
                           .map(
-                            (d) => Chip(
+                            (r) => Chip(
+                              backgroundColor: Colors.red.shade50,
+                              side: BorderSide(color: Colors.red.shade300),
                               avatar: Icon(
-                                booked.contains(d)
-                                    ? Icons.event_busy
-                                    : Icons.block,
+                                Icons.event_busy,
                                 size: 16,
+                                color: Colors.red.shade800,
                               ),
-                              label: Text(d),
+                              label: Text(
+                                r,
+                                style: TextStyle(color: Colors.red.shade800),
+                              ),
                             ),
                           )
                           .toList(),
@@ -286,14 +291,26 @@ class SpaceDetailsScreen extends StatelessWidget {
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => BookingScreen(space: space),
-                  ),
-                ),
-                child: const Text('Request booking'),
+              child: Builder(
+                builder: (context) {
+                  final isOwnListing =
+                      FirebaseAuth.instance.currentUser?.uid == space.ownerId;
+                  return FilledButton(
+                    onPressed: isOwnListing
+                        ? null
+                        : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => BookingScreen(space: space),
+                              ),
+                            ),
+                    child: Text(
+                      isOwnListing
+                          ? 'You own this listing'
+                          : 'Request booking',
+                    ),
+                  );
+                },
               ),
             ),
           ],

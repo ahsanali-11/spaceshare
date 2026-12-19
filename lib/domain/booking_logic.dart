@@ -35,6 +35,41 @@ class BookingLogic {
     return '${d.year}-$m-$day';
   }
 
+  /// Groups consecutive `YYYY-MM-DD` keys into readable ranges (`start → end`).
+  static List<String> groupDateRanges(Iterable<String> dateKeys) {
+    final dates = dateKeys
+        .map(DateTime.tryParse)
+        .whereType<DateTime>()
+        .map((d) => DateTime(d.year, d.month, d.day))
+        .toSet()
+        .toList()
+      ..sort();
+    if (dates.isEmpty) return const [];
+
+    final ranges = <String>[];
+    var rangeStart = dates.first;
+    var rangeEnd = dates.first;
+
+    for (var i = 1; i < dates.length; i++) {
+      final current = dates[i];
+      if (current.difference(rangeEnd).inDays == 1) {
+        rangeEnd = current;
+      } else {
+        ranges.add(_formatRange(rangeStart, rangeEnd));
+        rangeStart = current;
+        rangeEnd = current;
+      }
+    }
+    ranges.add(_formatRange(rangeStart, rangeEnd));
+    return ranges;
+  }
+
+  static String _formatRange(DateTime start, DateTime end) {
+    final s = formatDateKey(start);
+    if (start == end) return s;
+    return '$s → ${formatDateKey(end)}';
+  }
+
   static bool canReview(BookingStatus status) =>
       status == BookingStatus.confirmed || status == BookingStatus.completed;
 

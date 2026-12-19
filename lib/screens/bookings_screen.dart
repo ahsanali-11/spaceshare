@@ -6,16 +6,9 @@ import '../data/notification_service.dart';
 import '../domain/booking_logic.dart';
 import '../domain/models.dart';
 
-class BookingsScreen extends StatefulWidget {
+class BookingsScreen extends StatelessWidget {
   const BookingsScreen({super.key, required this.user});
   final AppUser user;
-
-  @override
-  State<BookingsScreen> createState() => _BookingsScreenState();
-}
-
-class _BookingsScreenState extends State<BookingsScreen> {
-  String _filter = 'all'; // all, active, completed, closed
 
   Future<void> _updateStatus(
     BuildContext context,
@@ -49,7 +42,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
   Future<void> _openReviewDialog(BuildContext context, Booking booking) async {
     int rating = 5;
     final comment = TextEditingController();
-    final isOwner = widget.user.role == UserRole.owner;
+    final isOwner = user.role == UserRole.owner;
     final targetUserId = isOwner ? booking.renterId : booking.ownerId;
 
     final submitted = await showDialog<bool>(
@@ -105,10 +98,10 @@ class _BookingsScreenState extends State<BookingsScreen> {
     try {
       await FirebaseService().submitReview(
         Review(
-          id: '${booking.id}_${widget.user.id}',
+          id: '${booking.id}_${user.id}',
           bookingId: booking.id,
           spaceId: booking.spaceId,
-          reviewerId: widget.user.id,
+          reviewerId: user.id,
           targetUserId: targetUserId,
           rating: rating,
           comment: comment.text.trim(),
@@ -167,23 +160,6 @@ class _BookingsScreenState extends State<BookingsScreen> {
         return 'Declined by owner';
       case BookingStatus.cancelled:
         return 'Booking cancelled';
-    }
-  }
-
-  bool _matchesFilter(BookingStatus status) {
-    switch (_filter) {
-      case 'active':
-        return status == BookingStatus.pending ||
-            status == BookingStatus.approved ||
-            status == BookingStatus.confirmed;
-      case 'completed':
-        return status == BookingStatus.completed;
-      case 'closed':
-        return status == BookingStatus.rejected ||
-            status == BookingStatus.cancelled;
-      case 'all':
-      default:
-        return true;
     }
   }
 
@@ -258,172 +234,126 @@ class _BookingsScreenState extends State<BookingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isOwner = widget.user.role == UserRole.owner;
+    final isOwner = user.role == UserRole.owner;
     final field = isOwner ? 'ownerId' : 'renterId';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Bookings')),
-      body: Column(
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('All'),
-                  selected: _filter == 'all',
-                  onSelected: (_) => setState(() => _filter = 'all'),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Active'),
-                  selected: _filter == 'active',
-                  onSelected: (_) => setState(() => _filter = 'active'),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Completed'),
-                  selected: _filter == 'completed',
-                  onSelected: (_) => setState(() => _filter = 'completed'),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Cancelled / Rejected'),
-                  selected: _filter == 'closed',
-                  onSelected: (_) => setState(() => _filter = 'closed'),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: FirebaseFirestore.instance
-                  .collection('bookings')
-                  .where(field, isEqualTo: widget.user.id)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(child: Text('Error: ${snapshot.error}'));
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final allBookings = snapshot.data!.docs
-                    .map((d) => Booking.fromMap(d.data(), docId: d.id))
-                    .toList();
-                final items = allBookings
-                    .where((b) => _matchesFilter(b.status))
-                    .toList();
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance
+            .collection('bookings')
+            .where(field, isEqualTo: user.id)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final items = snapshot.data!.docs
+              .map((d) => Booking.fromMap(d.data(), docId: d.id))
+              .toList()
+            ..sort((a, b) {
+              final aTime = a.createdAt ?? a.startDate;
+              final bTime = b.createdAt ?? b.startDate;
+              return bTime.compareTo(aTime);
+            });
 
-                if (items.isEmpty) {
-                  return Center(
-                    child: Text(
-                      allBookings.isEmpty
-                          ? 'No bookings yet.'
-                          : 'No bookings in this filter.',
-                    ),
-                  );
-                }
+          if (items.isEmpty) {
+            return const Center(child: Text('No bookings yet.'));
+          }
 
-                return ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final booking = items[index];
-                    final statusColor = _statusColor(booking.status);
+          return ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: items.length,
+            itemBuilder: (context, index) {
+              final booking = items[index];
+              final statusColor = _statusColor(booking.status);
 
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: FutureBuilder<AppUser?>(
-                          future: isOwner && booking.renterName.isEmpty
-                              ? FirebaseService().getUser(booking.renterId)
-                              : null,
-                          builder: (context, userSnap) {
-                            final requesterName = booking.renterName.isNotEmpty
-                                ? booking.renterName
-                                : (userSnap.data?.name.isNotEmpty == true
-                                    ? userSnap.data!.name
-                                    : userSnap.data?.email ?? 'Renter');
+              return Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: FutureBuilder<AppUser?>(
+                    future: isOwner && booking.renterName.isEmpty
+                        ? FirebaseService().getUser(booking.renterId)
+                        : null,
+                    builder: (context, userSnap) {
+                      final requesterName = booking.renterName.isNotEmpty
+                          ? booking.renterName
+                          : (userSnap.data?.name.isNotEmpty == true
+                              ? userSnap.data!.name
+                              : userSnap.data?.email ?? 'Renter');
 
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        booking.spaceTitle.isEmpty
-                                            ? 'Space booking'
-                                            : booking.spaceTitle,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium,
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: statusColor.withValues(
-                                          alpha: 0.14,
-                                        ),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        booking.status.name.toUpperCase(),
-                                        style: TextStyle(
-                                          color: statusColor,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  booking.spaceTitle.isEmpty
+                                      ? 'Space booking'
+                                      : booking.spaceTitle,
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium,
                                 ),
-                                const SizedBox(height: 6),
-                                if (isOwner)
-                                  Text('Requested by: $requesterName'),
-                                Text(
-                                  'Dates: ${BookingLogic.formatDateKey(booking.startDate)} → '
-                                  '${BookingLogic.formatDateKey(booking.endDate)}',
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
                                 ),
-                                Text(
-                                  'Total: PKR ${booking.totalPrice.toStringAsFixed(0)}',
+                                decoration: BoxDecoration(
+                                  color: statusColor.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _statusHint(booking.status, isOwner),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(color: statusColor),
-                                ),
-                                if (booking.note.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Note: ${booking.note}',
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
+                                child: Text(
+                                  booking.status.name.toUpperCase(),
+                                  style: TextStyle(
+                                    color: statusColor,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
                                   ),
-                                ],
-                                _buildActions(context, booking, isOwner),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          if (isOwner) Text('Requested by: $requesterName'),
+                          Text(
+                            'Dates: ${BookingLogic.formatDateKey(booking.startDate)} → '
+                            '${BookingLogic.formatDateKey(booking.endDate)}',
+                          ),
+                          Text(
+                            'Total: PKR ${booking.totalPrice.toStringAsFixed(0)}',
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _statusHint(booking.status, isOwner),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: statusColor),
+                          ),
+                          if (booking.note.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Note: ${booking.note}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                          _buildActions(context, booking, isOwner),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }

@@ -68,6 +68,16 @@ void main() {
       expect(keys, ['2026-12-10', '2026-12-11', '2026-12-12']);
     });
 
+    test('groupDateRanges merges consecutive dates and keeps single days', () {
+      final ranges = BookingLogic.groupDateRanges([
+        '2026-12-10',
+        '2026-12-11',
+        '2026-12-12',
+        '2026-12-15',
+      ]);
+      expect(ranges, ['2026-12-10 → 2026-12-12', '2026-12-15']);
+    });
+
     test('canReview is true for confirmed and completed bookings', () {
       expect(BookingLogic.canReview(BookingStatus.completed), isTrue);
       expect(BookingLogic.canReview(BookingStatus.confirmed), isTrue);

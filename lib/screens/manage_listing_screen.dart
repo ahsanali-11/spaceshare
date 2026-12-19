@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/external_launcher.dart';
 import '../core/space_image.dart';
+import '../core/space_map.dart';
 import '../data/firebase_service.dart';
 import '../domain/booking_logic.dart';
 import '../domain/models.dart';
@@ -479,32 +480,20 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
             borderRadius: BorderRadius.circular(12),
             child: SizedBox(
               height: 220,
-              child: FlutterMap(
-                mapController: _mapController,
-                options: MapOptions(
-                  initialCenter: _selectedLocation,
-                  initialZoom: 13,
-                  onTap: (_, pos) => setState(() => _selectedLocation = pos),
-                ),
-                children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.ahsan.spaceshare',
-                  ),
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: _selectedLocation,
-                        width: 40,
-                        height: 40,
-                        child: const Icon(
-                          Icons.location_pin,
-                          color: Colors.red,
-                          size: 40,
-                        ),
-                      ),
-                    ],
+              child: SpaceMap(
+                controller: _mapController,
+                center: _selectedLocation,
+                onTap: (pos) => setState(() => _selectedLocation = pos),
+                markers: [
+                  Marker(
+                    point: _selectedLocation,
+                    width: 40,
+                    height: 40,
+                    child: const Icon(
+                      Icons.location_pin,
+                      color: Colors.red,
+                      size: 40,
+                    ),
                   ),
                 ],
               ),

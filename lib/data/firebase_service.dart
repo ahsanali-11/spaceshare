@@ -26,12 +26,6 @@ class FirebaseService {
   Future<void> saveUser(AppUser user) =>
       _db.collection('users').doc(user.id).set(user.toMap());
 
-  Future<void> updateUserRole(String userId, UserRole role) =>
-      _db.collection('users').doc(userId).set(
-        {'role': role.name},
-        SetOptions(merge: true),
-      );
-
   Future<AppUser?> getUser(String id) async {
     final doc = await _db.collection('users').doc(id).get();
     if (!doc.exists || doc.data() == null) return null;
@@ -105,8 +99,15 @@ class FirebaseService {
         .toList();
   }
 
-  Future<void> saveBooking(Booking booking) =>
-      _db.collection('bookings').doc(booking.id).set(booking.toMap());
+  Future<List<String>> getBookedDates(String spaceId) async {
+    final snapshot = await _db
+        .collection('spaces')
+        .doc(spaceId)
+        .collection('booked_days')
+        .get();
+    final dates = snapshot.docs.map((d) => d.id).toList()..sort();
+    return dates;
+  }
 
   /// Creates a booking inside a Firestore transaction, locking each booked day
   /// under `spaces/{spaceId}/booked_days/{YYYY-MM-DD}` to prevent double bookings.

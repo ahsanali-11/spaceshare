@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/external_launcher.dart';
 import '../core/space_image.dart';
+import '../core/space_map.dart';
 import '../data/firebase_service.dart';
 import '../domain/models.dart';
 import 'booking_screen.dart';
@@ -197,21 +198,46 @@ class SpaceDetailsScreen extends StatelessWidget {
                 ),
               ),
             ],
-            if (space.blockedDates.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(
-                'Unavailable dates',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: space.blockedDates
-                    .map((d) => Chip(label: Text(d)))
-                    .toList(),
-              ),
-            ],
+            FutureBuilder<List<String>>(
+              future: FirebaseService().getBookedDates(space.id),
+              builder: (context, snapshot) {
+                final booked = snapshot.data ?? const <String>[];
+                final unavailable = {
+                  ...space.blockedDates,
+                  ...booked,
+                }.toList()
+                  ..sort();
+                if (unavailable.isEmpty) return const SizedBox.shrink();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 16),
+                    Text(
+                      'Booked / Unavailable dates',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: unavailable
+                          .map(
+                            (d) => Chip(
+                              avatar: Icon(
+                                booked.contains(d)
+                                    ? Icons.event_busy
+                                    : Icons.block,
+                                size: 16,
+                              ),
+                              label: Text(d),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                );
+              },
+            ),
             const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -234,30 +260,19 @@ class SpaceDetailsScreen extends StatelessWidget {
               child: SizedBox(
                 height: 220,
                 width: double.infinity,
-                child: FlutterMap(
-                  options: MapOptions(
-                    initialCenter: position,
-                    initialZoom: 14,
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.ahsan.spaceshare',
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        Marker(
-                          point: position,
-                          width: 40,
-                          height: 40,
-                          child: const Icon(
-                            Icons.location_pin,
-                            color: Colors.red,
-                            size: 40,
-                          ),
-                        ),
-                      ],
+                child: SpaceMap(
+                  center: position,
+                  zoom: 14,
+                  markers: [
+                    Marker(
+                      point: position,
+                      width: 40,
+                      height: 40,
+                      child: const Icon(
+                        Icons.location_pin,
+                        color: Colors.red,
+                        size: 40,
+                      ),
                     ),
                   ],
                 ),

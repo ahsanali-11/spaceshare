@@ -1,35 +1,65 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/firebase_service.dart';
 import '../data/notification_service.dart';
 import '../domain/booking_logic.dart';
 import '../domain/models.dart';
+import '../providers/app_providers.dart';
 
-class BookingScreen extends StatefulWidget {
+class BookingScreen extends ConsumerStatefulWidget {
   const BookingScreen({super.key, required this.space});
   final Space space;
 
   @override
-  State<BookingScreen> createState() => _BookingScreenState();
+  ConsumerState<BookingScreen> createState() => _BookingScreenState();
 }
 
-class _BookingScreenState extends State<BookingScreen> {
+class _BookingScreenState extends ConsumerState<BookingScreen> {
   late DateTime start = _dateOnly(DateTime.now().add(const Duration(days: 1)));
   late DateTime end = _dateOnly(DateTime.now().add(const Duration(days: 2)));
   final note = TextEditingController();
   bool sending = false;
+  List<String> _bookedDates = const [];
 
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
+  Set<String> get _unavailableDates => {
+        ...widget.space.blockedDates,
+        ..._bookedDates,
+      };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBookedDates();
+  }
+
+  Future<void> _loadBookedDates() async {
+    try {
+      final dates = await FirebaseService().getBookedDates(widget.space.id);
+      if (mounted) setState(() => _bookedDates = dates);
+    } catch (_) {}
+  }
+
   Future<void> chooseDate(bool isStart) async {
+    final unavailable = _unavailableDates;
+    var candidate = isStart ? start : end;
+    for (var i = 0; i < 365; i++) {
+      if (!unavailable.contains(BookingLogic.formatDateKey(candidate))) break;
+      candidate = candidate.add(const Duration(days: 1));
+    }
+
     final selected = await showDatePicker(
       context: context,
-      initialDate: isStart ? start : end,
-      firstDate: DateTime.now(),
+      initialDate: candidate,
+      firstDate: _dateOnly(DateTime.now()),
       lastDate: DateTime.now().add(const Duration(days: 365)),
+      selectableDayPredicate: (day) =>
+          !unavailable.contains(BookingLogic.formatDateKey(day)),
     );
     if (selected != null) {
       setState(() {
@@ -66,6 +96,13 @@ class _BookingScreenState extends State<BookingScreen> {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('Please login again.');
 
+      final currentProfile = ref.read(currentUserProvider);
+      final renterName = currentProfile?.name.isNotEmpty == true
+          ? currentProfile!.name
+          : (user.displayName?.isNotEmpty == true
+              ? user.displayName!
+              : (user.email ?? 'Renter'));
+
       final id = const Uuid().v4();
       final booking = Booking(
         id: id,
@@ -78,6 +115,7 @@ class _BookingScreenState extends State<BookingScreen> {
         totalPrice: BookingLogic.calculateTotal(widget.space, start, end),
         status: BookingStatus.pending,
         note: note.text.trim(),
+        renterName: renterName,
       );
 
       await FirebaseService().createBookingWithOverlapCheck(booking);
@@ -140,6 +178,21 @@ class _BookingScreenState extends State<BookingScreen> {
               border: OutlineInputBorder(),
             ),
           ),
+          if (_unavailableDates.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              'Already booked / unavailable dates',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: (_unavailableDates.toList()..sort())
+                  .map((d) => Chip(label: Text(d)))
+                  .toList(),
+            ),
+          ],
           const SizedBox(height: 20),
           Text(
             'Estimated total: PKR ${total.toStringAsFixed(0)}',

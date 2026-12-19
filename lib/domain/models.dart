@@ -237,6 +237,7 @@ class Booking {
     required this.totalPrice,
     required this.status,
     this.note = '',
+    this.renterName = '',
   });
 
   final String id;
@@ -249,6 +250,7 @@ class Booking {
   final double totalPrice;
   final BookingStatus status;
   final String note;
+  final String renterName;
 
   Map<String, Object?> toMap() => {
     'id': id, 'spaceId': spaceId, 'spaceTitle': spaceTitle,
@@ -256,6 +258,7 @@ class Booking {
     'startDate': startDate.toUtc().toIso8601String(),
     'endDate': endDate.toUtc().toIso8601String(),
     'totalPrice': totalPrice, 'status': status.name, 'note': note,
+    'renterName': renterName,
   };
 
   factory Booking.fromMap(Map<String, dynamic> map, {String? docId}) => Booking(
@@ -272,5 +275,6 @@ class Booking {
       orElse: () => BookingStatus.pending,
     ),
     note: (map['note'] as String?) ?? '',
+    renterName: (map['renterName'] as String?) ?? '',
   );
 }

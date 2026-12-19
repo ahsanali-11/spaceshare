@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../core/space_image.dart';
+import '../core/space_map.dart';
 import '../domain/models.dart';
 import '../providers/app_providers.dart';
 import 'space_details_screen.dart';
@@ -72,18 +73,10 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
       );
     }).toList();
 
-    return FlutterMap(
-      options: MapOptions(
-        initialCenter: LatLng(firstCoords.lat, firstCoords.lng),
-        initialZoom: 12,
-      ),
-      children: [
-        TileLayer(
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'com.ahsan.spaceshare',
-        ),
-        MarkerLayer(markers: markers),
-      ],
+    return SpaceMap(
+      center: LatLng(firstCoords.lat, firstCoords.lng),
+      zoom: 12,
+      markers: markers,
     );
   }
 

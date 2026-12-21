@@ -85,6 +85,118 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   Widget _buildListingCard(Space space) {
     final images = space.allImages;
     final categoryLabel = space.category == 'venue' ? 'Event Venue' : 'Guest Room';
+    final isWide = MediaQuery.sizeOf(context).width >= 650;
+
+    final imageBox = Stack(
+      children: [
+        SpaceImage(
+          source: images.isNotEmpty ? images.first : '',
+          width: isWide ? 240 : double.infinity,
+          height: isWide ? 165 : 180,
+          fallbackIconSize: 48,
+        ),
+        Positioned(
+          top: 10,
+          left: 10,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              categoryLabel,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        if (!isWide)
+          Positioned(
+            bottom: 10,
+            right: 10,
+            child: _priceTag(space.price),
+          ),
+      ],
+    );
+
+    final detailsBox = Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  space.title,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (space.reviewCount > 0) ...[
+                const Icon(Icons.star, size: 16, color: Colors.amber),
+                const SizedBox(width: 3),
+                Text(
+                  '${space.averageRating.toStringAsFixed(1)} (${space.reviewCount})',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ],
+            ],
+          ),
+          if (isWide && space.description.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              space.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFF475569),
+                  ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(
+                Icons.location_on_outlined,
+                size: 15,
+                color: Color(0xFF64748B),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '${space.city} • Capacity ${space.capacity}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: const Color(0xFF475569),
+                    ),
+              ),
+              const Spacer(),
+              if (space.ownerName.isNotEmpty)
+                Text(
+                  'Host: ${space.ownerName}',
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: const Color(0xFF159D98),
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              if (isWide) ...[
+                const SizedBox(width: 12),
+                _priceTag(space.price),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -96,127 +208,34 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
             builder: (_) => SpaceDetailsScreen(space: space),
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                SpaceImage(
-                  source: images.isNotEmpty ? images.first : '',
-                  width: double.infinity,
-                  height: 180,
-                  fallbackIconSize: 48,
-                ),
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      categoryLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 10,
-                  right: 10,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF12345A),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'PKR ${space.price.toStringAsFixed(0)} / day',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-              child: Column(
+        child: isWide
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [imageBox, Expanded(child: detailsBox)],
+              )
+            : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          space.title,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      if (space.reviewCount > 0) ...[
-                        const Icon(Icons.star, size: 16, color: Colors.amber),
-                        const SizedBox(width: 3),
-                        Text(
-                          '${space.averageRating.toStringAsFixed(1)} (${space.reviewCount})',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on_outlined,
-                        size: 15,
-                        color: Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${space.city} • Capacity ${space.capacity}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: const Color(0xFF475569),
-                            ),
-                      ),
-                      if (space.ownerName.isNotEmpty) ...[
-                        const Spacer(),
-                        Text(
-                          'Host: ${space.ownerName}',
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: const Color(0xFF159D98),
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
+                children: [imageBox, detailsBox],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
+
+  Widget _priceTag(double price) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF12345A),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          'PKR ${price.toStringAsFixed(0)} / day',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {

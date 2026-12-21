@@ -12,6 +12,7 @@ class OwnerDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // watch active listings belonging to this owner
     final ownerSpaces = ref.watch(ownerSpacesProvider(user.id));
 
     return Scaffold(
@@ -28,33 +29,66 @@ class OwnerDashboardScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            'Welcome, ${user.name}',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 6),
-          const Text('Manage your spaces and booking requests.'),
-          const SizedBox(height: 20),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.add_home_work),
-              title: const Text('Create a listing'),
-              subtitle: const Text('Add a room or event venue'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ManageListingScreen(user: user),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: const Color(0xFF12345A),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Welcome, ${user.name}',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
                 ),
-              ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Manage your spaces and incoming booking requests.',
+                  style: TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF159D98),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ManageListingScreen(user: user),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_home_work),
+                  label: const Text('Create a new listing'),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 20),
-          Text(
-            'Your listings',
-            style: Theme.of(context).textTheme.titleMedium,
+          const SizedBox(height: 22),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Your listings',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              ownerSpaces.maybeWhen(
+                data: (items) => Text(
+                  '${items.length} active',
+                  style: const TextStyle(color: Color(0xFF64748B)),
+                ),
+                orElse: () => const SizedBox.shrink(),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ownerSpaces.when(
             loading: () => const Padding(
               padding: EdgeInsets.all(24),

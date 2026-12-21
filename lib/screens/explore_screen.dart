@@ -21,6 +21,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   String _searchQuery = '';
   String _categoryFilter = 'all';
 
+  // filter loaded spaces by selected category and search query
   List<Space> _filterSpaces(List<Space> items) {
     final query = _searchQuery.trim().toLowerCase();
     return items.where((space) {
@@ -33,6 +34,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     }).toList();
   }
 
+  // render all matching spaces as clickable price pins on openstreetmap
   Widget _buildMap(List<Space> items) {
     final firstCoords = items.first.resolvedCoordinates;
     final markers = items.map((space) {
@@ -82,6 +84,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
 
   Widget _buildListingCard(Space space) {
     final images = space.allImages;
+    final categoryLabel = space.category == 'venue' ? 'Event Venue' : 'Guest Room';
+
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 14),
@@ -95,68 +99,115 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SpaceImage(
-              source: images.isNotEmpty ? images.first : '',
-              width: double.infinity,
-              height: 170,
-              fallbackIconSize: 48,
-            ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          space.title,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${space.city} • ${space.category} • Capacity ${space.capacity}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        if (space.ownerName.isNotEmpty || space.reviewCount > 0) ...[
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              if (space.ownerName.isNotEmpty)
-                                Flexible(
-                                  child: Text(
-                                    'Host: ${space.ownerName}',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                ),
-                              if (space.ownerName.isNotEmpty &&
-                                  space.reviewCount > 0)
-                                const Text(' • '),
-                              if (space.reviewCount > 0) ...[
-                                const Icon(
-                                  Icons.star,
-                                  size: 14,
-                                  color: Colors.amber,
-                                ),
-                                const SizedBox(width: 2),
-                                Text(
-                                  '${space.averageRating.toStringAsFixed(1)} (${space.reviewCount})',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ],
-                      ],
+            Stack(
+              children: [
+                SpaceImage(
+                  source: images.isNotEmpty ? images.first : '',
+                  width: double.infinity,
+                  height: 180,
+                  fallbackIconSize: 48,
+                ),
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      categoryLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  Text(
-                    'PKR ${space.price.toStringAsFixed(0)}/day',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: const Color(0xFF12345A),
-                          fontWeight: FontWeight.bold,
+                ),
+                Positioned(
+                  bottom: 10,
+                  right: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF12345A),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'PKR ${space.price.toStringAsFixed(0)} / day',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          space.title,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
+                      ),
+                      if (space.reviewCount > 0) ...[
+                        const Icon(Icons.star, size: 16, color: Colors.amber),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${space.averageRating.toStringAsFixed(1)} (${space.reviewCount})',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 15,
+                        color: Color(0xFF64748B),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${space.city} • Capacity ${space.capacity}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: const Color(0xFF475569),
+                            ),
+                      ),
+                      if (space.ownerName.isNotEmpty) ...[
+                        const Spacer(),
+                        Text(
+                          'Host: ${space.ownerName}',
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: const Color(0xFF159D98),
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
@@ -177,6 +228,11 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         title: const Text('Explore spaces'),
         actions: [
           IconButton(
+            tooltip: 'Refresh listings',
+            icon: const Icon(Icons.refresh),
+            onPressed: () => ref.invalidate(spacesProvider),
+          ),
+          IconButton(
             tooltip: _showMap ? 'Show list' : 'Show map',
             icon: Icon(_showMap ? Icons.list : Icons.map_outlined),
             onPressed: () => setState(() => _showMap = !_showMap),
@@ -196,15 +252,15 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 ),
               ],
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Column(
               children: [
                 TextField(
                   decoration: const InputDecoration(
                     hintText: 'Search by title or city...',
                     prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
                     isDense: true,
                   ),
                   onChanged: (v) => setState(() => _searchQuery = v),
@@ -261,10 +317,6 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
             ),
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.small(
-        onPressed: () => ref.invalidate(spacesProvider),
-        child: const Icon(Icons.refresh),
       ),
     );
   }

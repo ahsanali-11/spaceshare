@@ -20,6 +20,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _uploadingPhoto = false;
 
+  // let the user pick a new profile photo from gallery and save it to firestore
   Future<void> _pickProfilePhoto(AppUser currentUser) async {
     if (_uploadingPhoto) return;
     final picked = await ImagePicker().pickImage(
@@ -60,87 +61,126 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Center(
-            child: GestureDetector(
-              onTap: _uploadingPhoto
-                  ? null
-                  : () => _pickProfilePhoto(activeUser),
-              child: Stack(
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
                 children: [
-                  ClipOval(
-                    child: activeUser.photoUrl.isNotEmpty
-                        ? SpaceImage(
-                            source: activeUser.photoUrl,
-                            width: 84,
-                            height: 84,
-                            fallbackIconSize: 40,
-                          )
-                        : const CircleAvatar(
-                            radius: 42,
-                            child: Icon(Icons.person, size: 42),
+                  GestureDetector(
+                    onTap: _uploadingPhoto
+                        ? null
+                        : () => _pickProfilePhoto(activeUser),
+                    child: Stack(
+                      children: [
+                        ClipOval(
+                          child: activeUser.photoUrl.isNotEmpty
+                              ? SpaceImage(
+                                  source: activeUser.photoUrl,
+                                  width: 88,
+                                  height: 88,
+                                  fallbackIconSize: 40,
+                                )
+                              : const CircleAvatar(
+                                  radius: 44,
+                                  child: Icon(Icons.person, size: 44),
+                                ),
+                        ),
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: CircleAvatar(
+                            radius: 15,
+                            backgroundColor: const Color(0xFF12345A),
+                            child: _uploadingPhoto
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.camera_alt,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
                           ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: CircleAvatar(
-                      radius: 14,
-                      backgroundColor: const Color(0xFF12345A),
-                      child: _uploadingPhoto
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(
-                              Icons.camera_alt,
-                              size: 14,
-                              color: Colors.white,
-                            ),
+                        ),
+                      ],
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    activeUser.name,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    activeUser.email,
+                    style: const TextStyle(color: Color(0xFF64748B)),
                   ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
-          Center(
-            child: Text(
-              activeUser.name,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
-          Center(child: Text(activeUser.email)),
-          const SizedBox(height: 20),
           Card(
             child: ListTile(
-              leading: const Icon(Icons.verified_user_outlined),
+              leading: const Icon(
+                Icons.verified_user_outlined,
+                color: Color(0xFF159D98),
+              ),
               title: const Text('Trust Score'),
-              trailing: Text('${activeUser.trustScore}/100'),
+              trailing: Text(
+                '${activeUser.trustScore}/100',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
             ),
           ),
+          const SizedBox(height: 8),
           Card(
             child: ListTile(
               leading: Icon(
-                isOwner ? Icons.dashboard_outlined : Icons.search,
+                activeUser.role == UserRole.admin
+                    ? Icons.admin_panel_settings_outlined
+                    : (isOwner ? Icons.dashboard_outlined : Icons.search),
+                color: const Color(0xFF12345A),
               ),
               title: const Text('Account type'),
               subtitle: Text(
-                isOwner
-                    ? 'Owner (Manage listings & requests)'
-                    : 'Renter (Browse & book spaces)',
+                activeUser.role == UserRole.admin
+                    ? 'Admin (Full system overview)'
+                    : (isOwner
+                        ? 'Owner (Manage listings & requests)'
+                        : 'Renter (Browse & book spaces)'),
               ),
-              trailing: Text(
-                activeUser.role.name.toUpperCase(),
-                style: const TextStyle(fontWeight: FontWeight.bold),
+              trailing: Chip(
+                label: Text(
+                  activeUser.role.name.toUpperCase(),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            // sign out of firebase and clear local user state
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
               ref.read(currentUserProvider.notifier).state = null;

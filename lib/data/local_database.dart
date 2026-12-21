@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 part 'local_database.g.dart';
 
+// sqlite table definition for offline cached listings
 class CachedSpaces extends Table {
   TextColumn get id => text()();
   TextColumn get ownerId => text()();
@@ -45,6 +46,7 @@ class LocalDatabase extends _$LocalDatabase {
     });
   }
 
+// replace the whole cache in a transaction so deleted/archived spaces are removed
   Future<void> replaceSpaces(List<CachedSpacesCompanion> spaces) async {
     await transaction(() async {
       await delete(cachedSpaces).go();

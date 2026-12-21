@@ -10,12 +10,14 @@ class SpaceShareRepository {
   final LocalDatabase local;
   final FirebaseService remote;
 
+  // load spaces from firestore when online, otherwise fall back to local sqlite cache
   Future<List<Space>> loadSpaces({
     void Function(bool isOffline)? onOfflineChanged,
   }) async {
     try {
       final online = await remote.getSpaces();
       onOfflineChanged?.call(false);
+      // clear old cache so archived listings don't stay visible offline
       await local.replaceSpaces(online.map((s) => CachedSpacesCompanion.insert(
         id: s.id,
         ownerId: s.ownerId,

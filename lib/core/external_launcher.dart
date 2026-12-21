@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 class ExternalLauncher {
   static const _channel = MethodChannel('com.ahsan.spaceshare/launcher');
 
+  // convert local pakistani numbers like 03xx... into 923xx... for whatsapp
   static String normalizePhoneForWhatsApp(String raw) {
     var digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.startsWith('00')) {
@@ -15,6 +16,7 @@ class ExternalLauncher {
     return digits;
   }
 
+  // open whatsapp chat directly on android, or fall back to wa.me link
   static Future<void> openWhatsApp(
     BuildContext context,
     String phone, {
@@ -47,6 +49,7 @@ class ExternalLauncher {
     await _launch(context, webUri, fallbackCopy: phone);
   }
 
+  // launch external google maps app at the pinned coordinates
   static Future<void> openGoogleMaps(
     BuildContext context,
     double lat,

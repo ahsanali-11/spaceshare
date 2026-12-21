@@ -14,6 +14,7 @@ class SpaceDetailsScreen extends StatelessWidget {
   const SpaceDetailsScreen({super.key, required this.space});
   final Space space;
 
+  // show full-screen zoomable photo when tapping any listing image
   void _openFullScreenPhoto(BuildContext context, String source) {
     showDialog<void>(
       context: context,
@@ -108,14 +109,27 @@ class SpaceDetailsScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildHeaderImage(context),
-            const SizedBox(height: 18),
-            Text(space.title, style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 16),
+            Text(
+              space.title,
+              style: Theme.of(context)
+                  .textTheme
+                  .headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
             Row(
               children: [
+                const Icon(
+                  Icons.location_on_outlined,
+                  size: 16,
+                  color: Color(0xFF64748B),
+                ),
+                const SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    '${space.city} • ${space.category} • Capacity ${space.capacity}',
+                    '${space.city} • ${space.category == 'venue' ? 'Event Venue' : 'Guest Room'} • Capacity ${space.capacity}',
+                    style: const TextStyle(color: Color(0xFF475569)),
                   ),
                 ),
                 if (space.reviewCount > 0) ...[
@@ -123,12 +137,16 @@ class SpaceDetailsScreen extends StatelessWidget {
                   const SizedBox(width: 4),
                   Text(
                     '${space.averageRating.toStringAsFixed(1)} (${space.reviewCount})',
-                    style: Theme.of(context).textTheme.titleSmall,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w600),
                   ),
                 ],
               ],
             ),
             const SizedBox(height: 12),
+            // fetch live host profile so we can show their latest trust score and avatar
             FutureBuilder<AppUser?>(
               future: FirebaseService().getUser(space.ownerId),
               builder: (context, snapshot) {
@@ -199,6 +217,7 @@ class SpaceDetailsScreen extends StatelessWidget {
                 ),
               ),
             ],
+            // load booked dates from firestore and merge with owner-blocked dates into red ranges
             FutureBuilder<List<String>>(
               future: FirebaseService().getBookedDates(space.id),
               builder: (context, snapshot) {
@@ -283,24 +302,49 @@ class SpaceDetailsScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 20),
-            Text(
-              'PKR ${space.price.toStringAsFixed(0)} / day',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => BookingScreen(space: space),
-                  ),
-                ),
-                child: const Text('Request booking'),
-              ),
-            ),
           ],
+        ),
+      ),
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+        ),
+        child: SafeArea(
+          child: Row(
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'PKR ${space.price.toStringAsFixed(0)}',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: const Color(0xFF12345A),
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const Text(
+                    'per day',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BookingScreen(space: space),
+                    ),
+                  ),
+                  child: const Text('Request booking'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

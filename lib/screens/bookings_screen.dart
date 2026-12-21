@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../data/firebase_service.dart';
-import '../data/notification_service.dart';
 import '../domain/booking_logic.dart';
 import '../domain/models.dart';
 
@@ -10,6 +9,7 @@ class BookingsScreen extends StatelessWidget {
   const BookingsScreen({super.key, required this.user});
   final AppUser user;
 
+  // update booking status, locking dates on approve or releasing them on cancel
   Future<void> _updateStatus(
     BuildContext context,
     Booking booking,
@@ -17,28 +17,31 @@ class BookingsScreen extends StatelessWidget {
   ) async {
     try {
       final service = FirebaseService();
-      await service.updateBookingStatus(booking.id, nextStatus);
-      if (nextStatus == BookingStatus.rejected ||
-          nextStatus == BookingStatus.cancelled) {
-        await service.releaseBookingDates(
-          booking.spaceId,
-          booking.startDate,
-          booking.endDate,
-        );
+      if (nextStatus == BookingStatus.approved) {
+        await service.approveBookingWithLock(booking);
+      } else {
+        await service.updateBookingStatus(booking.id, nextStatus);
+        if (nextStatus == BookingStatus.cancelled &&
+            booking.status == BookingStatus.approved) {
+          await service.releaseBookingDates(
+            booking.spaceId,
+            booking.startDate,
+            booking.endDate,
+          );
+        }
       }
-      await NotificationService.showBookingAlert(
-        'Booking ${nextStatus.name.toUpperCase()}',
-        '${booking.spaceTitle} is now ${nextStatus.name}.',
-      );
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update booking: $e')),
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+          ),
         );
       }
     }
   }
 
+  // open 1-5 star review dialog and recalculate trust score on submit
   Future<void> _openReviewDialog(BuildContext context, Booking booking) async {
     int rating = 5;
     final comment = TextEditingController();

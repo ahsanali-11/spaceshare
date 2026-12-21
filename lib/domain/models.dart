@@ -1,4 +1,4 @@
-enum UserRole { renter, owner }
+enum UserRole { renter, owner, admin }
 
 enum BookingStatus {
   pending,
@@ -9,6 +9,7 @@ enum BookingStatus {
   cancelled,
 }
 
+// user profile entity stored in firestore under users/{uid}
 class AppUser {
   const AppUser({
     required this.id,
@@ -62,6 +63,7 @@ class AppUser {
   );
 }
 
+// rental room or event venue listing entity
 class Space {
   const Space({
     required this.id,
@@ -180,6 +182,7 @@ class Space {
   );
 }
 
+// mutual review entity used to update trust score and space rating
 class Review {
   const Review({
     required this.id,
@@ -225,6 +228,7 @@ class Review {
   );
 }
 
+// booking request entity linking a renter, owner, and space
 class Booking {
   const Booking({
     required this.id,

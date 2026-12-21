@@ -32,6 +32,7 @@ class FirebaseService {
     return AppUser.fromMap(doc.data()!, docId: doc.id);
   }
 
+  // upload an image to firebase storage, or fall back to base64 if storage isn't set up
   Future<String> _uploadImage(String path, XFile file) async {
     final bytes = await file.readAsBytes();
     try {
@@ -39,7 +40,7 @@ class FirebaseService {
       await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
       return await ref.getDownloadURL();
     } on FirebaseException catch (e) {
-      // Fallback if Firebase Storage bucket is not provisioned yet.
+      // fallback if firebase storage bucket is not provisioned yet
       if (e.code == 'object-not-found' && bytes.lengthInBytes <= 300 * 1024) {
         return 'data:image/jpeg;base64,${base64Encode(bytes)}';
       }
@@ -109,9 +110,22 @@ class FirebaseService {
     return dates;
   }
 
-  /// Creates a booking inside a Firestore transaction, locking each booked day
-  /// under `spaces/{spaceId}/booked_days/{YYYY-MM-DD}` to prevent double bookings.
-  Future<void> createBookingWithOverlapCheck(Booking booking) async {
+  // save a pending booking request after checking dates aren't already approved/locked
+  Future<void> createBookingRequest(Booking booking) async {
+    final dateKeys = BookingLogic.datesBetween(booking.startDate, booking.endDate);
+    final spaceRef = _db.collection('spaces').doc(booking.spaceId);
+
+    for (final key in dateKeys) {
+      final lockSnap = await spaceRef.collection('booked_days').doc(key).get();
+      if (lockSnap.exists) {
+        throw Exception('Selected dates are already booked ($key).');
+      }
+    }
+    await _db.collection('bookings').doc(booking.id).set(booking.toMap());
+  }
+
+  // approve a booking inside a transaction and lock each day to stop double bookings
+  Future<void> approveBookingWithLock(Booking booking) async {
     final dateKeys = BookingLogic.datesBetween(booking.startDate, booking.endDate);
     final spaceRef = _db.collection('spaces').doc(booking.spaceId);
     final bookingRef = _db.collection('bookings').doc(booking.id);
@@ -121,7 +135,7 @@ class FirebaseService {
         final lockRef = spaceRef.collection('booked_days').doc(key);
         final lockSnap = await tx.get(lockRef);
         if (lockSnap.exists) {
-          throw Exception('Selected dates overlap with an existing booking ($key).');
+          throw Exception('Selected dates are already booked by another approved request ($key).');
         }
       }
       for (final key in dateKeys) {
@@ -131,10 +145,11 @@ class FirebaseService {
           'renterId': booking.renterId,
         });
       }
-      tx.set(bookingRef, booking.toMap());
+      tx.update(bookingRef, {'status': BookingStatus.approved.name});
     });
   }
 
+  // free locked dates when a booking is rejected or cancelled
   Future<void> releaseBookingDates(
     String spaceId,
     DateTime start,
@@ -163,6 +178,7 @@ class FirebaseService {
   Future<void> updateBookingStatus(String bookingId, BookingStatus status) =>
       _db.collection('bookings').doc(bookingId).update({'status': status.name});
 
+  // save review and update both the target user's trust score and space rating
   Future<void> submitReview(Review review) async {
     final reviewRef = _db.collection('reviews').doc(review.id);
     final userRef = _db.collection('users').doc(review.targetUserId);

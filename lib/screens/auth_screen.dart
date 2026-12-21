@@ -22,6 +22,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool loading = false;
   UserRole role = UserRole.renter;
 
+  // validate form fields before hitting firebase auth
   Future<void> submit() async {
     final trimmedEmail = email.text.trim();
     final trimmedName = name.text.trim();
@@ -54,6 +55,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       return;
     }
 
+    // sign up or log in, then load or create the user's firestore profile
     setState(() => loading = true);
     try {
       final service = FirebaseService();
@@ -147,54 +149,132 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.home_work_rounded, size: 72,
-                      color: Color(0xFF12345A)),
-                  const SizedBox(height: 12),
-                  const Text('SpaceShare', textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 28),
-                  Text(creating ? 'Create your account' : 'Welcome back',
-                      style: Theme.of(context).textTheme.headlineSmall),
-                  if (creating) ...[
-                    const SizedBox(height: 12),
-                    TextField(controller: name,
-                        decoration: const InputDecoration(labelText: 'Full name',
-                            border: OutlineInputBorder())),
-                  ],
-                  const SizedBox(height: 12),
-                  TextField(controller: email, keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(labelText: 'Email',
-                          border: OutlineInputBorder())),
-                  const SizedBox(height: 12),
-                  TextField(controller: password, obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Password',
-                          border: OutlineInputBorder())),
-                  if (creating) ...[
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<UserRole>(
-                      initialValue: role,
-                      decoration: const InputDecoration(labelText: 'I want to',
-                          border: OutlineInputBorder()),
-                      items: UserRole.values.map((r) => DropdownMenuItem(
-                        value: r, child: Text(r == UserRole.renter ? 'Rent spaces' : 'List my space'),
-                      )).toList(),
-                      onChanged: (v) => setState(() => role = v ?? UserRole.renter),
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF12345A).withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.home_work_rounded,
+                        size: 52,
+                        color: Color(0xFF12345A),
+                      ),
                     ),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: loading ? null : submit,
-                    child: Text(loading ? 'Please wait...' :
-                        (creating ? 'Create account' : 'Login')),
                   ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'SpaceShare',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF12345A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Rooms & event venues, simplified',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: const Color(0xFF64748B),
+                        ),
+                  ),
+                  const SizedBox(height: 24),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            creating ? 'Create your account' : 'Welcome back',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 16),
+                          if (creating) ...[
+                            TextField(
+                              controller: name,
+                              decoration: const InputDecoration(
+                                labelText: 'Full name',
+                                prefixIcon: Icon(Icons.person_outline),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          TextField(
+                            controller: email,
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: const InputDecoration(
+                              labelText: 'Email',
+                              prefixIcon: Icon(Icons.email_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: password,
+                            obscureText: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Password',
+                              prefixIcon: Icon(Icons.lock_outline),
+                            ),
+                          ),
+                          if (creating) ...[
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<UserRole>(
+                              initialValue: role,
+                              decoration: const InputDecoration(
+                                labelText: 'I want to',
+                                prefixIcon: Icon(Icons.badge_outlined),
+                              ),
+                              items: UserRole.values
+                                  .where((r) => r != UserRole.admin)
+                                  .map(
+                                    (r) => DropdownMenuItem(
+                                      value: r,
+                                      child: Text(
+                                        r == UserRole.renter
+                                            ? 'Rent spaces'
+                                            : 'List my space',
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => role = v ?? UserRole.renter),
+                            ),
+                          ],
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: loading ? null : submit,
+                            child: Text(
+                              loading
+                                  ? 'Please wait...'
+                                  : (creating ? 'Create account' : 'Login'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   TextButton(
-                    onPressed: loading ? null : () => setState(() => creating = !creating),
-                    child: Text(creating ? 'Already have an account? Login' :
-                        'New to SpaceShare? Sign up'),
+                    onPressed: loading
+                        ? null
+                        : () => setState(() => creating = !creating),
+                    child: Text(
+                      creating
+                          ? 'Already have an account? Login'
+                          : 'New to SpaceShare? Sign up',
+                    ),
                   ),
                 ],
               ),

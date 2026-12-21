@@ -1,6 +1,7 @@
 import 'models.dart';
 
 class BookingLogic {
+  // check if two date ranges overlap each other
   static bool overlaps(
     DateTime aStart,
     DateTime aEnd,
@@ -10,6 +11,7 @@ class BookingLogic {
     return aStart.isBefore(bEnd) && bStart.isBefore(aEnd);
   }
 
+  // multiply daily price by number of days (minimum 1 day)
   static double calculateTotal(Space space, DateTime start, DateTime end) {
     final startDay = DateTime(start.year, start.month, start.day);
     final endDay = DateTime(end.year, end.month, end.day);
@@ -17,7 +19,7 @@ class BookingLogic {
     return space.price * (units < 1 ? 1 : units);
   }
 
-  /// Generates `YYYY-MM-DD` keys for every night/day in `[start, end)`.
+  // turn a start/end range into daily yyyy-mm-dd keys for firestore locks
   static List<String> datesBetween(DateTime start, DateTime end) {
     final startDay = DateTime(start.year, start.month, start.day);
     final endDay = DateTime(end.year, end.month, end.day);
@@ -35,7 +37,7 @@ class BookingLogic {
     return '${d.year}-$m-$day';
   }
 
-  /// Groups consecutive `YYYY-MM-DD` keys into readable ranges (`start → end`).
+  // merge consecutive booked dates into clean start -> end ranges
   static List<String> groupDateRanges(Iterable<String> dateKeys) {
     final dates = dateKeys
         .map(DateTime.tryParse)
@@ -73,7 +75,7 @@ class BookingLogic {
   static bool canReview(BookingStatus status) =>
       status == BookingStatus.confirmed || status == BookingStatus.completed;
 
-  /// Adjusts Trust Score (0-100) based on a 1-5 star rating.
+  // adjust user trust score (0-100) from a 1 to 5 star rating
   static int calculateTrustScore(int currentScore, int rating) {
     final delta = (rating - 3) * 4; // 5★: +8, 4★: +4, 3★: 0, 2★: -4, 1★: -8
     return (currentScore + delta).clamp(0, 100);

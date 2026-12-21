@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/firebase_service.dart';
-import '../data/notification_service.dart';
 import '../domain/booking_logic.dart';
 import '../domain/models.dart';
 import '../providers/app_providers.dart';
@@ -73,6 +72,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     }
   }
 
+  // check internet, verify dates are free, and submit booking transaction
   Future<void> submit() async {
     setState(() => sending = true);
     try {
@@ -119,11 +119,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         createdAt: DateTime.now(),
       );
 
-      await FirebaseService().createBookingWithOverlapCheck(booking);
-      await NotificationService.showBookingAlert(
-        'Booking Request Sent',
-        'Requested ${widget.space.title} (${requestedDays.length} day(s)).',
-      );
+      await FirebaseService().createBookingRequest(booking);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -156,27 +152,102 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(widget.space.title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          ListTile(
-            title: const Text('Start date'),
-            subtitle: Text(BookingLogic.formatDateKey(start)),
-            trailing: const Icon(Icons.calendar_today),
-            onTap: () => chooseDate(true),
+          Text(
+            widget.space.title,
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          ListTile(
-            title: const Text('End date'),
-            subtitle: Text(BookingLogic.formatDateKey(end)),
-            trailing: const Icon(Icons.calendar_today),
-            onTap: () => chooseDate(false),
+          const SizedBox(height: 4),
+          Text(
+            '${widget.space.city} • PKR ${widget.space.price.toStringAsFixed(0)} / day',
+            style: const TextStyle(color: Color(0xFF64748B)),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: Card(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => chooseDate(true),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Check-in',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(Icons.calendar_today, size: 16),
+                              const SizedBox(width: 6),
+                              Text(
+                                BookingLogic.formatDateKey(start),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Card(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => chooseDate(false),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Check-out',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(Icons.calendar_today, size: 16),
+                              const SizedBox(width: 6),
+                              Text(
+                                BookingLogic.formatDateKey(end),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           TextField(
             controller: note,
             maxLines: 3,
             decoration: const InputDecoration(
               labelText: 'Booking note (optional)',
-              border: OutlineInputBorder(),
             ),
           ),
           if (_unavailableDates.isNotEmpty) ...[
@@ -209,11 +280,28 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             ),
           ],
           const SizedBox(height: 20),
-          Text(
-            'Estimated total: PKR ${total.toStringAsFixed(0)}',
-            style: Theme.of(context).textTheme.titleLarge,
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Estimated total',
+                    style: TextStyle(fontSize: 15, color: Color(0xFF475569)),
+                  ),
+                  Text(
+                    'PKR ${total.toStringAsFixed(0)}',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: const Color(0xFF12345A),
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           FilledButton(
             onPressed: sending ? null : submit,
             child: Text(sending ? 'Sending...' : 'Send booking request'),

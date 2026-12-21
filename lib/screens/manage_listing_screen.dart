@@ -135,6 +135,7 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
     }
   }
 
+  // validate all required listing fields, upload photos, and save to firestore
   Future<void> save() async {
     final parsedPrice = double.tryParse(price.text.trim());
     final parsedCapacity = int.tryParse(capacity.text.trim());

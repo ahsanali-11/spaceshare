@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-/// Renders a space image from either a network URL or a base64 data URI.
+// renders a space image from either a network url or a base64 data uri
 class SpaceImage extends StatelessWidget {
   const SpaceImage({
     super.key,

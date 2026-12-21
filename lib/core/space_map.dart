@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-/// Reusable OpenStreetMap widget used across Explore, Details, and Listing Picker.
+// reusable openstreetmap widget used across explore, details, and listing picker
 class SpaceMap extends StatelessWidget {
   const SpaceMap({
     super.key,

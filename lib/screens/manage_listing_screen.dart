@@ -99,7 +99,7 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     final key = BookingLogic.formatDateKey(picked);
     if (!_blockedDates.contains(key)) {
       setState(() => _blockedDates.add(key));
@@ -122,6 +122,7 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
         throw Exception('Location permission denied.');
       }
       final pos = await Geolocator.getCurrentPosition();
+      if (!mounted) return;
       final next = LatLng(pos.latitude, pos.longitude);
       setState(() => _selectedLocation = next);
       _mapController.move(next, 15);
@@ -441,8 +442,10 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
               Text(
                 'Blocked dates',
@@ -469,8 +472,10 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
                   .toList(),
             ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
               Text(
                 'Pin location on map',

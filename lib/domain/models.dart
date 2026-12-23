@@ -207,7 +207,7 @@ class Review {
     required this.reviewerId,
     required this.targetUserId,
     required this.rating,
-    required this.comment,
+    this.comment = '',
     required this.createdAt,
   });
 

@@ -33,52 +33,45 @@ class BookingsScreen extends ConsumerWidget {
     }
   }
 
-  // open 1-5 star review dialog and recalculate trust score on submit
+  // Only submit a rating when the user confirms the dialog.
   Future<void> _openReviewDialog(
       WidgetRef ref, BuildContext context, Booking booking) async {
     int rating = 5;
-    final comment = TextEditingController();
     final isOwner = user.role == UserRole.owner;
     final targetUserId = isOwner ? booking.renterId : booking.ownerId;
 
-    final submitted = await showDialog<bool>(
+    final submittedRating = await showDialog<int>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.all(16),
           title: const Text('Leave a review'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (i) {
-                  final star = i + 1;
-                  return IconButton(
-                    icon: Icon(
-                      star <= rating ? Icons.star : Icons.star_border,
-                      color: Colors.amber,
-                    ),
-                    onPressed: () => setDialogState(() => rating = star),
-                  );
-                }),
-              ),
-              TextField(
-                controller: comment,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Comment (optional)',
-                  border: OutlineInputBorder(),
+          contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          content: Row(
+            // Share the available width so the fifth star fits on small phones.
+            children: List.generate(5, (i) {
+              final star = i + 1;
+              return Expanded(
+                child: IconButton(
+                  tooltip: star == 1 ? '1 star' : '$star stars',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    star <= rating ? Icons.star : Icons.star_border,
+                    color: Colors.amber,
+                  ),
+                  onPressed: () => setDialogState(() => rating = star),
                 ),
-              ),
-            ],
+              );
+            }),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
+              onPressed: () => Navigator.pop(ctx, rating),
               child: const Text('Submit'),
             ),
           ],
@@ -86,10 +79,7 @@ class BookingsScreen extends ConsumerWidget {
       ),
     );
 
-    if (submitted != true) {
-      comment.dispose();
-      return;
-    }
+    if (submittedRating == null || !context.mounted) return;
 
     try {
       await ref.read(repositoryProvider).submitReview(
@@ -100,8 +90,7 @@ class BookingsScreen extends ConsumerWidget {
               spaceId: booking.spaceId,
               reviewerId: user.id,
               targetUserId: targetUserId,
-              rating: rating,
-              comment: comment.text.trim(),
+              rating: submittedRating,
               createdAt: DateTime.now(),
             ),
           );
@@ -119,8 +108,6 @@ class BookingsScreen extends ConsumerWidget {
               content: Text('Could not submit review: ${friendlyError(e)}')),
         );
       }
-    } finally {
-      comment.dispose();
     }
   }
 

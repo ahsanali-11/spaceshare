@@ -1,3 +1,5 @@
+import '../core/profile_avatar.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -5,12 +7,14 @@ import 'package:latlong2/latlong.dart';
 import '../core/external_launcher.dart';
 import '../core/space_image.dart';
 import '../core/space_map.dart';
-import '../data/firebase_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/app_providers.dart';
+
 import '../domain/booking_logic.dart';
 import '../domain/models.dart';
 import 'booking_screen.dart';
 
-class SpaceDetailsScreen extends StatelessWidget {
+class SpaceDetailsScreen extends ConsumerWidget {
   const SpaceDetailsScreen({super.key, required this.space});
   final Space space;
 
@@ -84,7 +88,8 @@ class SpaceDetailsScreen extends StatelessWidget {
                       ),
                       child: Text(
                         '${index + 1} / ${images.length}',
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        style:
+                            const TextStyle(color: Colors.white, fontSize: 12),
                       ),
                     ),
                   ),
@@ -97,7 +102,7 @@ class SpaceDetailsScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final coords = space.resolvedCoordinates;
     final position = LatLng(coords.lat, coords.lng);
 
@@ -146,9 +151,9 @@ class SpaceDetailsScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            // fetch live host profile so we can show their latest trust score and avatar
+// Fetch the latest host name and trust score.
             FutureBuilder<AppUser?>(
-              future: FirebaseService().getUser(space.ownerId),
+              future: ref.read(repositoryProvider).getUser(space.ownerId),
               builder: (context, snapshot) {
                 final owner = snapshot.data;
                 final ownerName = owner?.name.isNotEmpty == true
@@ -159,14 +164,7 @@ class SpaceDetailsScreen extends StatelessWidget {
                 final trust = owner?.trustScore;
                 return Card(
                   child: ListTile(
-                    leading: ClipOval(
-                      child: SpaceImage(
-                        source: owner?.photoUrl ?? '',
-                        width: 40,
-                        height: 40,
-                        fallbackIconSize: 22,
-                      ),
-                    ),
+                    leading: ProfileAvatar(owner?.profileImageUrl ?? ''),
                     title: Text('Hosted by $ownerName'),
                     subtitle: Text(
                       trust != null
@@ -193,10 +191,14 @@ class SpaceDetailsScreen extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 12),
-            Text(space.description),
+            Text('About this space',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(space.description, style: const TextStyle(height: 1.5)),
             if (space.rules.isNotEmpty) ...[
               const SizedBox(height: 16),
-              Text('House rules', style: Theme.of(context).textTheme.titleMedium),
+              Text('House rules',
+                  style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 4),
               Text(space.rules),
             ],
@@ -219,8 +221,12 @@ class SpaceDetailsScreen extends StatelessWidget {
             ],
             // load booked dates from firestore and merge with owner-blocked dates into red ranges
             FutureBuilder<List<String>>(
-              future: FirebaseService().getBookedDates(space.id),
+              future: ref.read(repositoryProvider).getBookedDates(space.id),
               builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Text(friendlyError(snapshot.error!));
+                }
+                if (!snapshot.hasData) return const LinearProgressIndicator();
                 final booked = snapshot.data ?? const <String>[];
                 final ranges = BookingLogic.groupDateRanges({
                   ...space.blockedDates,
@@ -262,10 +268,13 @@ class SpaceDetailsScreen extends StatelessWidget {
               },
             ),
             const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
               children: [
-                Text('Location', style: Theme.of(context).textTheme.titleMedium),
+                Text('Location',
+                    style: Theme.of(context).textTheme.titleMedium),
                 TextButton.icon(
                   onPressed: () => ExternalLauncher.openGoogleMaps(
                     context,
@@ -278,29 +287,30 @@ class SpaceDetailsScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: SizedBox(
-                height: 220,
-                width: double.infinity,
-                child: SpaceMap(
-                  center: position,
-                  zoom: 14,
-                  markers: [
-                    Marker(
-                      point: position,
-                      width: 40,
-                      height: 40,
-                      child: const Icon(
-                        Icons.location_pin,
-                        color: Colors.red,
-                        size: 40,
+            if (ref.watch(connectionProvider).valueOrNull != false)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: SizedBox(
+                  height: 220,
+                  width: double.infinity,
+                  child: SpaceMap(
+                    center: position,
+                    zoom: 14,
+                    markers: [
+                      Marker(
+                        point: position,
+                        width: 40,
+                        height: 40,
+                        child: const Icon(
+                          Icons.location_pin,
+                          color: Colors.red,
+                          size: 40,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
             const SizedBox(height: 20),
           ],
         ),
@@ -312,40 +322,74 @@ class SpaceDetailsScreen extends StatelessWidget {
           border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
         ),
         child: SafeArea(
-          child: Row(
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'PKR ${space.price.toStringAsFixed(0)}',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: const Color(0xFF12345A),
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  const Text(
-                    'per day',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => BookingScreen(space: space),
-                    ),
-                  ),
-                  child: const Text('Request booking'),
-                ),
-              ),
-            ],
-          ),
-        ),
+            top: false,
+            child: Consumer(builder: (context, ref, _) {
+              final state = ref.watch(savedProvider);
+              final saved = state.valueOrNull?.contains(space.id) ?? false;
+              final user = ref.watch(currentUserProvider);
+              return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('PKR ${space.price.toStringAsFixed(0)} / day',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold)),
+                    if (state.hasError) Text(friendlyError(state.error!)),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      Expanded(
+                          flex: 2,
+                          child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6)),
+                              onPressed: user == null || state.isLoading
+                                  ? null
+                                  : () async {
+                                      if (state.hasError) {
+                                        ref.invalidate(savedProvider);
+                                        return;
+                                      }
+                                      // Firestore updates this button locally, even when the phone is offline.
+                                      try {
+                                        await ref
+                                            .read(repositoryProvider)
+                                            .setSaved(
+                                                user.id, space.id, !saved);
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(SnackBar(
+                                                  content:
+                                                      Text(friendlyError(e))));
+                                        }
+                                      }
+                                    },
+                              child: Text(state.hasError
+                                  ? 'Retry'
+                                  : saved
+                                      ? 'Unsave'
+                                      : 'Save'))),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          flex: 3,
+                          child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6)),
+                              onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) =>
+                                          BookingScreen(space: space))),
+                              child: const Text('Request dates',
+                                  textAlign: TextAlign.center))),
+                    ])
+                  ]);
+            })),
       ),
     );
   }

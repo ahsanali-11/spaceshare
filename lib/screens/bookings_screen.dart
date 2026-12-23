@@ -1,40 +1,32 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/app_providers.dart';
 import 'package:flutter/material.dart';
 
-import '../data/firebase_service.dart';
 import '../domain/booking_logic.dart';
 import '../domain/models.dart';
 
-class BookingsScreen extends StatelessWidget {
+class BookingsScreen extends ConsumerWidget {
   const BookingsScreen({super.key, required this.user});
   final AppUser user;
 
-  // update booking status, locking dates on approve or releasing them on cancel
+  // The repository handles date locks. This screen requests the change and shows the result.
   Future<void> _updateStatus(
+    WidgetRef ref,
     BuildContext context,
     Booking booking,
     BookingStatus nextStatus,
   ) async {
     try {
-      final service = FirebaseService();
-      if (nextStatus == BookingStatus.approved) {
-        await service.approveBookingWithLock(booking);
-      } else {
-        await service.updateBookingStatus(booking.id, nextStatus);
-        if (nextStatus == BookingStatus.cancelled &&
-            booking.status == BookingStatus.approved) {
-          await service.releaseBookingDates(
-            booking.spaceId,
-            booking.startDate,
-            booking.endDate,
-          );
-        }
+      await ref.read(repositoryProvider).changeStatus(booking, nextStatus);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Booking ${nextStatus.name}.')));
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            content: Text(friendlyError(e)),
           ),
         );
       }
@@ -42,7 +34,8 @@ class BookingsScreen extends StatelessWidget {
   }
 
   // open 1-5 star review dialog and recalculate trust score on submit
-  Future<void> _openReviewDialog(BuildContext context, Booking booking) async {
+  Future<void> _openReviewDialog(
+      WidgetRef ref, BuildContext context, Booking booking) async {
     int rating = 5;
     final comment = TextEditingController();
     final isOwner = user.role == UserRole.owner;
@@ -99,18 +92,19 @@ class BookingsScreen extends StatelessWidget {
     }
 
     try {
-      await FirebaseService().submitReview(
-        Review(
-          id: '${booking.id}_${user.id}',
-          bookingId: booking.id,
-          spaceId: booking.spaceId,
-          reviewerId: user.id,
-          targetUserId: targetUserId,
-          rating: rating,
-          comment: comment.text.trim(),
-          createdAt: DateTime.now(),
-        ),
-      );
+      await ref.read(repositoryProvider).submitReview(
+            Review(
+              // Using both IDs lets each person review the booking once.
+              id: '${booking.id}_${user.id}',
+              bookingId: booking.id,
+              spaceId: booking.spaceId,
+              reviewerId: user.id,
+              targetUserId: targetUserId,
+              rating: rating,
+              comment: comment.text.trim(),
+              createdAt: DateTime.now(),
+            ),
+          );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -121,7 +115,8 @@ class BookingsScreen extends StatelessWidget {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not submit review: $e')),
+          SnackBar(
+              content: Text('Could not submit review: ${friendlyError(e)}')),
         );
       }
     } finally {
@@ -132,16 +127,17 @@ class BookingsScreen extends StatelessWidget {
   Color _statusColor(BookingStatus status) {
     switch (status) {
       case BookingStatus.pending:
-        return Colors.orange;
+        return const Color(0xFF995500);
       case BookingStatus.approved:
-        return Colors.blue;
+        return const Color(0xFF147344);
       case BookingStatus.confirmed:
-        return Colors.green;
+        return const Color(0xFF006D68);
       case BookingStatus.completed:
-        return Colors.teal;
+        return const Color(0xFF245B99);
       case BookingStatus.rejected:
+        return const Color(0xFFB42318);
       case BookingStatus.cancelled:
-        return Colors.red;
+        return Colors.blueGrey;
     }
   }
 
@@ -166,7 +162,8 @@ class BookingsScreen extends StatelessWidget {
     }
   }
 
-  Widget _buildActions(BuildContext context, Booking booking, bool isOwner) {
+  Widget _buildActions(
+      WidgetRef ref, BuildContext context, Booking booking, bool isOwner) {
     final buttons = <Widget>[];
 
     if (isOwner) {
@@ -174,12 +171,12 @@ class BookingsScreen extends StatelessWidget {
         buttons.addAll([
           FilledButton.tonal(
             onPressed: () =>
-                _updateStatus(context, booking, BookingStatus.approved),
+                _updateStatus(ref, context, booking, BookingStatus.approved),
             child: const Text('Approve'),
           ),
           TextButton(
             onPressed: () =>
-                _updateStatus(context, booking, BookingStatus.rejected),
+                _updateStatus(ref, context, booking, BookingStatus.rejected),
             child: const Text('Reject'),
           ),
         ]);
@@ -187,12 +184,12 @@ class BookingsScreen extends StatelessWidget {
         buttons.addAll([
           FilledButton(
             onPressed: () =>
-                _updateStatus(context, booking, BookingStatus.confirmed),
+                _updateStatus(ref, context, booking, BookingStatus.confirmed),
             child: const Text('Mark paid & confirm'),
           ),
           TextButton(
             onPressed: () =>
-                _updateStatus(context, booking, BookingStatus.cancelled),
+                _updateStatus(ref, context, booking, BookingStatus.cancelled),
             child: const Text('Cancel'),
           ),
         ]);
@@ -200,7 +197,7 @@ class BookingsScreen extends StatelessWidget {
         buttons.add(
           FilledButton.tonal(
             onPressed: () =>
-                _updateStatus(context, booking, BookingStatus.completed),
+                _updateStatus(ref, context, booking, BookingStatus.completed),
             child: const Text('Mark completed'),
           ),
         );
@@ -211,7 +208,7 @@ class BookingsScreen extends StatelessWidget {
         buttons.add(
           TextButton(
             onPressed: () =>
-                _updateStatus(context, booking, BookingStatus.cancelled),
+                _updateStatus(ref, context, booking, BookingStatus.cancelled),
             child: const Text('Cancel booking'),
           ),
         );
@@ -221,7 +218,7 @@ class BookingsScreen extends StatelessWidget {
     if (BookingLogic.canReview(booking.status)) {
       buttons.add(
         OutlinedButton.icon(
-          onPressed: () => _openReviewDialog(context, booking),
+          onPressed: () => _openReviewDialog(ref, context, booking),
           icon: const Icon(Icons.star_outline, size: 18),
           label: const Text('Leave review'),
         ),
@@ -236,27 +233,23 @@ class BookingsScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isOwner = user.role == UserRole.owner;
-    final field = isOwner ? 'ownerId' : 'renterId';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Bookings')),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance
-            .collection('bookings')
-            .where(field, isEqualTo: user.id)
-            .snapshots(),
+      body: StreamBuilder<List<Booking>>(
+        stream: ref
+            .watch(repositoryProvider)
+            .watchBookings(uid: user.id, owner: isOwner),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
+            return Center(child: Text(friendlyError(snapshot.error!)));
           }
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final items = snapshot.data!.docs
-              .map((d) => Booking.fromMap(d.data(), docId: d.id))
-              .toList()
+          final items = snapshot.data!
             ..sort((a, b) {
               final aTime = a.createdAt ?? a.startDate;
               final bTime = b.createdAt ?? b.startDate;
@@ -264,7 +257,10 @@ class BookingsScreen extends StatelessWidget {
             });
 
           if (items.isEmpty) {
-            return const Center(child: Text('No bookings yet.'));
+            return Center(
+                child: Text(isOwner
+                    ? 'New requests will appear here.'
+                    : 'Explore spaces to make your first booking.'));
           }
 
           return ListView.builder(
@@ -280,7 +276,7 @@ class BookingsScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(14),
                   child: FutureBuilder<AppUser?>(
                     future: isOwner && booking.renterName.isEmpty
-                        ? FirebaseService().getUser(booking.renterId)
+                        ? ref.read(repositoryProvider).getUser(booking.renterId)
                         : null,
                     builder: (context, userSnap) {
                       final requesterName = booking.renterName.isNotEmpty
@@ -347,7 +343,7 @@ class BookingsScreen extends StatelessWidget {
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
-                          _buildActions(context, booking, isOwner),
+                          _buildActions(ref, context, booking, isOwner),
                         ],
                       );
                     },

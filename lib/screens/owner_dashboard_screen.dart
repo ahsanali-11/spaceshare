@@ -46,14 +46,25 @@ class OwnerDashboardScreen extends ConsumerWidget {
                       ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Manage your spaces and incoming booking requests.',
-                  style: TextStyle(color: Colors.white70),
-                ),
+                ref.watch(ownerBookingsProvider(user.id)).when(
+                    loading: () => const LinearProgressIndicator(),
+                    error: (e, _) => Text(friendlyError(e),
+                        style: const TextStyle(color: Colors.white)),
+                    data: (bookings) {
+                      final count = bookings
+                          .where((b) => b.status == BookingStatus.pending)
+                          .length;
+                      return Text(
+                          count == 0
+                              ? 'All caught up \u00b7 No pending requests'
+                              : '$count pending in Bookings',
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 16));
+                    }),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF159D98),
+                    backgroundColor: const Color(0xFF00756F),
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () => Navigator.push(
@@ -63,7 +74,7 @@ class OwnerDashboardScreen extends ConsumerWidget {
                     ),
                   ),
                   icon: const Icon(Icons.add_home_work),
-                  label: const Text('Create a new listing'),
+                  label: const Text('Add a space'),
                 ),
               ],
             ),
@@ -94,7 +105,7 @@ class OwnerDashboardScreen extends ConsumerWidget {
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
             ),
-            error: (e, _) => Text('Could not load your listings: $e'),
+            error: (e, _) => Text(friendlyError(e)),
             data: (items) {
               if (items.isEmpty) {
                 return const Card(
@@ -115,11 +126,14 @@ class OwnerDashboardScreen extends ConsumerWidget {
                           source: space.allImages.isNotEmpty
                               ? space.allImages.first
                               : '',
-                          width: 48,
-                          height: 48,
+                          width: 64,
+                          height: 56,
                         ),
                       ),
-                      title: Text(space.title),
+                      title: Text(space.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(
                         '${space.city} • PKR ${space.price.toStringAsFixed(0)} / day',
                       ),

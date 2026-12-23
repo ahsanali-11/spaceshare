@@ -1,8 +1,6 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/firebase_service.dart';
 import '../domain/models.dart';
 import '../providers/app_providers.dart';
 import 'home_screen.dart';
@@ -22,7 +20,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool loading = false;
   UserRole role = UserRole.renter;
 
-  // validate form fields before hitting firebase auth
+  // Catch simple mistakes before making a network request.
   Future<void> submit() async {
     final trimmedEmail = email.text.trim();
     final trimmedName = name.text.trim();
@@ -58,15 +56,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     // sign up or log in, then load or create the user's firestore profile
     setState(() => loading = true);
     try {
-      final service = FirebaseService();
-      final credential = creating
-          ? await service.signUp(trimmedEmail, rawPassword)
-          : await service.signIn(trimmedEmail, rawPassword);
-
-      final user = credential.user;
-      if (user == null) {
-        throw Exception('No user returned from Firebase.');
-      }
+      final service = ref.read(repositoryProvider);
+      final user =
+          await service.authenticate(trimmedEmail, rawPassword, creating);
       final uid = user.uid;
       AppUser? profile;
       if (creating) {
@@ -79,6 +71,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         await service.saveUser(profile);
       } else {
         profile = await service.getUser(uid);
+        // An account can exist without a profile if registration stopped halfway through.
         if (profile == null) {
           profile = AppUser(
             id: uid,
@@ -89,7 +82,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             role: UserRole.renter,
           );
           await service.saveUser(profile);
-        } else if (profile.id.isEmpty || profile.email.isEmpty || profile.name.isEmpty) {
+        } else if (profile.id.isEmpty ||
+            profile.email.isEmpty ||
+            profile.name.isEmpty) {
           profile = profile.copyWith(
             id: profile.id.isEmpty ? uid : profile.id,
             name: profile.name.isEmpty
@@ -107,26 +102,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => HomeScreen(user: profile!)),
       );
-    } on FirebaseAuthException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('[${e.code}] ${e.message ?? 'Authentication failed'}')),
-        );
-      }
-    } on FirebaseException catch (e) {
-      final hint = e.code == 'unavailable'
-          ? 'Firestore is unreachable (client offline). Ensure Cloud Firestore is created in Firebase Console and not blocked by an ad blocker, firewall, or VPN.'
-          : (e.message ?? 'Firebase error');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('[${e.code}] $hint')),
-        );
-      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not sign in: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
     } finally {
       if (mounted) setState(() => loading = false);

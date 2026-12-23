@@ -1,7 +1,35 @@
 import 'models.dart';
 
+// We can test these rules with sample bookings without starting Flutter or Firebase.
 class BookingLogic {
-  // check if two date ranges overlap each other
+  // An owner can approve a pending request, but cannot reopen a cancelled one.
+  static bool canChange(BookingStatus from, BookingStatus to) => switch (from) {
+        BookingStatus.pending => [
+            BookingStatus.approved,
+            BookingStatus.rejected,
+            BookingStatus.cancelled
+          ].contains(to),
+        BookingStatus.approved =>
+          [BookingStatus.confirmed, BookingStatus.cancelled].contains(to),
+        BookingStatus.confirmed => to == BookingStatus.completed,
+        _ => false,
+      };
+
+  // Check the listing here. Firestore checks for clashes with other bookings.
+  static void checkAvailability(Space space, Booking booking) {
+    if (space.isArchived || space.ownerId != booking.ownerId) {
+      throw Exception('This listing is no longer available.');
+    }
+    if (!booking.endDate.isAfter(booking.startDate)) {
+      throw Exception('Choose a later checkout date.');
+    }
+    if (datesBetween(booking.startDate, booking.endDate)
+        .any(space.blockedDates.contains)) {
+      throw Exception('These dates are blocked by the host.');
+    }
+  }
+
+  // One guest can arrive on the same day another leaves.
   static bool overlaps(
     DateTime aStart,
     DateTime aEnd,
@@ -11,7 +39,7 @@ class BookingLogic {
     return aStart.isBefore(bEnd) && bStart.isBefore(aEnd);
   }
 
-  // multiply daily price by number of days (minimum 1 day)
+  // We charge by calendar day, with a minimum charge of one day.
   static double calculateTotal(Space space, DateTime start, DateTime end) {
     final startDay = DateTime(start.year, start.month, start.day);
     final endDay = DateTime(end.year, end.month, end.day);
@@ -19,7 +47,7 @@ class BookingLogic {
     return space.price * (units < 1 ? 1 : units);
   }
 
-  // turn a start/end range into daily yyyy-mm-dd keys for firestore locks
+  // A stay from May 10 to May 13 reserves May 10, 11 and 12. Checkout is on the 13th.
   static List<String> datesBetween(DateTime start, DateTime end) {
     final startDay = DateTime(start.year, start.month, start.day);
     final endDay = DateTime(end.year, end.month, end.day);
@@ -37,7 +65,7 @@ class BookingLogic {
     return '${d.year}-$m-$day';
   }
 
-  // merge consecutive booked dates into clean start -> end ranges
+  // Group consecutive dates so a week of unavailable days fits in one label.
   static List<String> groupDateRanges(Iterable<String> dateKeys) {
     final dates = dateKeys
         .map(DateTime.tryParse)
@@ -75,7 +103,7 @@ class BookingLogic {
   static bool canReview(BookingStatus status) =>
       status == BookingStatus.confirmed || status == BookingStatus.completed;
 
-  // adjust user trust score (0-100) from a 1 to 5 star rating
+  // Three stars leaves the score unchanged. Each star above or below it changes the score by four.
   static int calculateTrustScore(int currentScore, int rating) {
     final delta = (rating - 3) * 4; // 5★: +8, 4★: +4, 3★: 0, 2★: -4, 1★: -8
     return (currentScore + delta).clamp(0, 100);

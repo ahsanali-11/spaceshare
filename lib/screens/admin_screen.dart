@@ -1,4 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../core/profile_avatar.dart';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/app_providers.dart';
 import 'package:flutter/material.dart';
 
 import '../core/space_image.dart';
@@ -6,12 +9,12 @@ import '../domain/booking_logic.dart';
 import '../domain/models.dart';
 
 // admin overview screen showing all listings, bookings, and users live from firestore
-class AdminScreen extends StatelessWidget {
+class AdminScreen extends ConsumerWidget {
   const AdminScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final db = FirebaseFirestore.instance;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final db = ref.watch(repositoryProvider);
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -28,15 +31,16 @@ class AdminScreen extends StatelessWidget {
         body: TabBarView(
           children: [
             // tab 1: all listings (active + archived) with archive toggle
-            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: db.collection('spaces').snapshots(),
+            StreamBuilder<List<Space>>(
+              stream: db.watchListings(),
               builder: (context, snap) {
+                if (snap.hasError) {
+                  return Center(child: Text(friendlyError(snap.error!)));
+                }
                 if (!snap.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final spaces = snap.data!.docs
-                    .map((d) => Space.fromMap(d.data(), docId: d.id))
-                    .toList();
+                final spaces = snap.data!;
                 return _CountList(
                   label: '${spaces.length} total listings',
                   itemCount: spaces.length,
@@ -48,7 +52,8 @@ class AdminScreen extends StatelessWidget {
                         leading: ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: SpaceImage(
-                            source: s.allImages.isNotEmpty ? s.allImages.first : '',
+                            source:
+                                s.allImages.isNotEmpty ? s.allImages.first : '',
                             width: 48,
                             height: 48,
                           ),
@@ -62,12 +67,21 @@ class AdminScreen extends StatelessWidget {
                         trailing: IconButton(
                           tooltip: s.isArchived ? 'Restore' : 'Archive',
                           icon: Icon(
-                            s.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
+                            s.isArchived
+                                ? Icons.unarchive_outlined
+                                : Icons.archive_outlined,
                           ),
-                          onPressed: () => db
-                              .collection('spaces')
-                              .doc(s.id)
-                              .update({'isArchived': !s.isArchived}),
+                          onPressed: () async {
+                            try {
+                              await db.setArchived(s.id, !s.isArchived);
+                              ref.invalidate(spacesProvider);
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(friendlyError(e))));
+                              }
+                            }
+                          },
                         ),
                       ),
                     );
@@ -76,15 +90,16 @@ class AdminScreen extends StatelessWidget {
               },
             ),
             // tab 2: all bookings sorted newest-first
-            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: db.collection('bookings').snapshots(),
+            StreamBuilder<List<Booking>>(
+              stream: db.watchBookings(),
               builder: (context, snap) {
+                if (snap.hasError) {
+                  return Center(child: Text(friendlyError(snap.error!)));
+                }
                 if (!snap.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final bookings = snap.data!.docs
-                    .map((d) => Booking.fromMap(d.data(), docId: d.id))
-                    .toList()
+                final bookings = snap.data!
                   ..sort((a, b) => (b.createdAt ?? b.startDate)
                       .compareTo(a.createdAt ?? a.startDate));
                 return _CountList(
@@ -95,13 +110,15 @@ class AdminScreen extends StatelessWidget {
                     return Card(
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
-                        title: Text(b.spaceTitle.isEmpty ? b.spaceId : b.spaceTitle),
+                        title: Text(
+                            b.spaceTitle.isEmpty ? b.spaceId : b.spaceTitle),
                         subtitle: Text(
                           'Renter: ${b.renterName.isEmpty ? b.renterId : b.renterName}\n'
                           '${BookingLogic.formatDateKey(b.startDate)} → ${BookingLogic.formatDateKey(b.endDate)} • PKR ${b.totalPrice.toStringAsFixed(0)}',
                         ),
                         isThreeLine: true,
-                        trailing: Chip(label: Text(b.status.name.toUpperCase())),
+                        trailing:
+                            Chip(label: Text(b.status.name.toUpperCase())),
                       ),
                     );
                   },
@@ -109,15 +126,16 @@ class AdminScreen extends StatelessWidget {
               },
             ),
             // tab 3: all registered users and their trust scores
-            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: db.collection('users').snapshots(),
+            StreamBuilder<List<AppUser>>(
+              stream: db.watchUsers(),
               builder: (context, snap) {
+                if (snap.hasError) {
+                  return Center(child: Text(friendlyError(snap.error!)));
+                }
                 if (!snap.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final users = snap.data!.docs
-                    .map((d) => AppUser.fromMap(d.data(), docId: d.id))
-                    .toList();
+                final users = snap.data!;
                 return _CountList(
                   label: '${users.length} total users',
                   itemCount: users.length,
@@ -126,16 +144,10 @@ class AdminScreen extends StatelessWidget {
                     return Card(
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
-                        leading: ClipOval(
-                          child: SpaceImage(
-                            source: u.photoUrl,
-                            width: 40,
-                            height: 40,
-                            fallbackIconSize: 22,
-                          ),
-                        ),
+                        leading: ProfileAvatar(u.profileImageUrl),
                         title: Text(u.name.isEmpty ? u.email : u.name),
-                        subtitle: Text('${u.email} • Trust ${u.trustScore}/100'),
+                        subtitle:
+                            Text('${u.email} • Trust ${u.trustScore}/100'),
                         trailing: Chip(label: Text(u.role.name.toUpperCase())),
                       ),
                     );

@@ -46,6 +46,7 @@ class ExternalLauncher {
         // Fallback to wa.me if WhatsApp app scheme isn't available.
       }
     }
+    if (!context.mounted) return;
     await _launch(context, webUri, fallbackCopy: phone);
   }
 

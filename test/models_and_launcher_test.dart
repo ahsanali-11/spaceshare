@@ -3,6 +3,12 @@ import 'package:spaceshare/core/external_launcher.dart';
 import 'package:spaceshare/domain/models.dart';
 
 void main() {
+  test('legacy photos stay hidden and newly uploaded photos persist', () {
+    final user = AppUser.fromMap({'photoUrl': 'old.jpg'});
+    expect(user.profileImageUrl, isEmpty);
+    final updated = user.copyWith(profileImageUrl: 'new.jpg');
+    expect(AppUser.fromMap(updated.toMap()).profileImageUrl, 'new.jpg');
+  });
   group('Models null-safety & serialization', () {
     test('AppUser.fromMap handles missing id and numeric trustScore', () {
       final user = AppUser.fromMap({
@@ -59,10 +65,14 @@ void main() {
   });
 
   group('ExternalLauncher', () {
-    test('normalizePhoneForWhatsApp formats local and international numbers', () {
-      expect(ExternalLauncher.normalizePhoneForWhatsApp('0300-1234567'), '923001234567');
-      expect(ExternalLauncher.normalizePhoneForWhatsApp('+92 300 1234567'), '923001234567');
-      expect(ExternalLauncher.normalizePhoneForWhatsApp('00923001234567'), '923001234567');
+    test('normalizePhoneForWhatsApp formats local and international numbers',
+        () {
+      expect(ExternalLauncher.normalizePhoneForWhatsApp('0300-1234567'),
+          '923001234567');
+      expect(ExternalLauncher.normalizePhoneForWhatsApp('+92 300 1234567'),
+          '923001234567');
+      expect(ExternalLauncher.normalizePhoneForWhatsApp('00923001234567'),
+          '923001234567');
     });
   });
 }

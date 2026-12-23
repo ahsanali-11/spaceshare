@@ -9,7 +9,7 @@ enum BookingStatus {
   cancelled,
 }
 
-// user profile entity stored in firestore under users/{uid}
+// Firebase handles sign-in. This profile holds the details we display in the app.
 class AppUser {
   const AppUser({
     required this.id,
@@ -17,7 +17,7 @@ class AppUser {
     required this.email,
     required this.role,
     this.trustScore = 50,
-    this.photoUrl = '',
+    this.profileImageUrl = '',
   });
 
   final String id;
@@ -25,15 +25,16 @@ class AppUser {
   final String email;
   final UserRole role;
   final int trustScore;
-  final String photoUrl;
+  final String profileImageUrl;
 
+  // Keep the original profile intact when changing one field, such as the photo.
   AppUser copyWith({
     String? id,
     String? name,
     String? email,
     UserRole? role,
     int? trustScore,
-    String? photoUrl,
+    String? profileImageUrl,
   }) =>
       AppUser(
         id: id ?? this.id,
@@ -41,29 +42,34 @@ class AppUser {
         email: email ?? this.email,
         role: role ?? this.role,
         trustScore: trustScore ?? this.trustScore,
-        photoUrl: photoUrl ?? this.photoUrl,
+        profileImageUrl: profileImageUrl ?? this.profileImageUrl,
       );
 
   Map<String, Object?> toMap() => {
-    'id': id, 'name': name, 'email': email,
-    'role': role.name, 'trustScore': trustScore,
-    'photoUrl': photoUrl,
-  };
+        'id': id,
+        'name': name,
+        'email': email,
+        'role': role.name,
+        'trustScore': trustScore,
+        if (profileImageUrl.isNotEmpty) 'profileImageUrl': profileImageUrl,
+      };
 
+  // Turn Firestore fields back into a profile. Older accounts may be missing some fields.
   factory AppUser.fromMap(Map<String, dynamic> map, {String? docId}) => AppUser(
-    id: (map['id'] as String?) ?? docId ?? '',
-    name: (map['name'] as String?) ?? '',
-    email: (map['email'] as String?) ?? '',
-    role: UserRole.values.firstWhere(
-      (r) => r.name == map['role'],
-      orElse: () => UserRole.renter,
-    ),
-    trustScore: (map['trustScore'] as num? ?? 50).toInt(),
-    photoUrl: (map['photoUrl'] as String?) ?? '',
-  );
+        id: (map['id'] as String?) ?? docId ?? '',
+        name: (map['name'] as String?) ?? '',
+        email: (map['email'] as String?) ?? '',
+        role: UserRole.values.firstWhere(
+          (r) => r.name == map['role'],
+          orElse: () => UserRole.renter,
+        ),
+        trustScore: (map['trustScore'] as num? ?? 50).toInt(),
+// Ignore legacy photoUrl values after the profile photo reset.
+        profileImageUrl: map['profileImageUrl'] as String? ?? '',
+      );
 }
 
-// rental room or event venue listing entity
+// Rooms and venues share the same fields, so both use the same booking flow.
 class Space {
   const Space({
     required this.id,
@@ -137,52 +143,62 @@ class Space {
   }
 
   Map<String, Object?> toMap() => {
-    'id': id, 'ownerId': ownerId, 'title': title,
-    'description': description, 'category': category,
-    'city': city, 'price': price, 'capacity': capacity,
-    'imageUrl': imageUrl.isNotEmpty ? imageUrl : (imageUrls.isNotEmpty ? imageUrls.first : ''),
-    'imageUrls': imageUrls,
-    'isArchived': isArchived,
-    'latitude': latitude, 'longitude': longitude,
-    'rules': rules, 'blockedDates': blockedDates,
-    'address': address, 'contactPhone': contactPhone,
-    'ownerName': ownerName,
-    'averageRating': averageRating,
-    'reviewCount': reviewCount,
-  };
+        'id': id,
+        'ownerId': ownerId,
+        'title': title,
+        'description': description,
+        'category': category,
+        'city': city,
+        'price': price,
+        'capacity': capacity,
+        'imageUrl': imageUrl.isNotEmpty
+            ? imageUrl
+            : (imageUrls.isNotEmpty ? imageUrls.first : ''),
+        'imageUrls': imageUrls,
+        'isArchived': isArchived,
+        'latitude': latitude,
+        'longitude': longitude,
+        'rules': rules,
+        'blockedDates': blockedDates,
+        'address': address,
+        'contactPhone': contactPhone,
+        'ownerName': ownerName,
+        'averageRating': averageRating,
+        'reviewCount': reviewCount,
+      };
 
   factory Space.fromMap(Map<String, dynamic> map, {String? docId}) => Space(
-    id: (map['id'] as String?) ?? docId ?? '',
-    ownerId: (map['ownerId'] as String?) ?? '',
-    title: (map['title'] as String?) ?? '',
-    description: (map['description'] as String?) ?? '',
-    category: (map['category'] as String?) ?? 'room',
-    city: (map['city'] as String?) ?? '',
-    price: (map['price'] as num? ?? 0).toDouble(),
-    capacity: (map['capacity'] as num? ?? 1).toInt(),
-    imageUrl: (map['imageUrl'] as String?) ?? '',
-    imageUrls: (map['imageUrls'] as List<dynamic>?)
-            ?.map((e) => e.toString())
-            .where((e) => e.isNotEmpty)
-            .toList() ??
-        const [],
-    isArchived: (map['isArchived'] as bool?) ?? false,
-    latitude: (map['latitude'] as num?)?.toDouble(),
-    longitude: (map['longitude'] as num?)?.toDouble(),
-    rules: (map['rules'] as String?) ?? '',
-    blockedDates: (map['blockedDates'] as List<dynamic>?)
-            ?.map((e) => e.toString())
-            .toList() ??
-        const [],
-    address: (map['address'] as String?) ?? '',
-    contactPhone: (map['contactPhone'] as String?) ?? '',
-    ownerName: (map['ownerName'] as String?) ?? '',
-    averageRating: (map['averageRating'] as num? ?? 0).toDouble(),
-    reviewCount: (map['reviewCount'] as num? ?? 0).toInt(),
-  );
+        id: (map['id'] as String?) ?? docId ?? '',
+        ownerId: (map['ownerId'] as String?) ?? '',
+        title: (map['title'] as String?) ?? '',
+        description: (map['description'] as String?) ?? '',
+        category: (map['category'] as String?) ?? 'room',
+        city: (map['city'] as String?) ?? '',
+        price: (map['price'] as num? ?? 0).toDouble(),
+        capacity: (map['capacity'] as num? ?? 1).toInt(),
+        imageUrl: (map['imageUrl'] as String?) ?? '',
+        imageUrls: (map['imageUrls'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .where((e) => e.isNotEmpty)
+                .toList() ??
+            const [],
+        isArchived: (map['isArchived'] as bool?) ?? false,
+        latitude: (map['latitude'] as num?)?.toDouble(),
+        longitude: (map['longitude'] as num?)?.toDouble(),
+        rules: (map['rules'] as String?) ?? '',
+        blockedDates: (map['blockedDates'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [],
+        address: (map['address'] as String?) ?? '',
+        contactPhone: (map['contactPhone'] as String?) ?? '',
+        ownerName: (map['ownerName'] as String?) ?? '',
+        averageRating: (map['averageRating'] as num? ?? 0).toDouble(),
+        reviewCount: (map['reviewCount'] as num? ?? 0).toInt(),
+      );
 }
 
-// mutual review entity used to update trust score and space rating
+// The reviewer writes the rating and the target user receives it.
 class Review {
   const Review({
     required this.id,
@@ -205,30 +221,30 @@ class Review {
   final DateTime createdAt;
 
   Map<String, Object?> toMap() => {
-    'id': id,
-    'bookingId': bookingId,
-    'spaceId': spaceId,
-    'reviewerId': reviewerId,
-    'targetUserId': targetUserId,
-    'rating': rating,
-    'comment': comment,
-    'createdAt': createdAt.toUtc().toIso8601String(),
-  };
+        'id': id,
+        'bookingId': bookingId,
+        'spaceId': spaceId,
+        'reviewerId': reviewerId,
+        'targetUserId': targetUserId,
+        'rating': rating,
+        'comment': comment,
+        'createdAt': createdAt.toUtc().toIso8601String(),
+      };
 
   factory Review.fromMap(Map<String, dynamic> map, {String? docId}) => Review(
-    id: (map['id'] as String?) ?? docId ?? '',
-    bookingId: (map['bookingId'] as String?) ?? '',
-    spaceId: (map['spaceId'] as String?) ?? '',
-    reviewerId: (map['reviewerId'] as String?) ?? '',
-    targetUserId: (map['targetUserId'] as String?) ?? '',
-    rating: (map['rating'] as num? ?? 5).toInt(),
-    comment: (map['comment'] as String?) ?? '',
-    createdAt: DateTime.tryParse((map['createdAt'] as String?) ?? '') ??
-        DateTime.now(),
-  );
+        id: (map['id'] as String?) ?? docId ?? '',
+        bookingId: (map['bookingId'] as String?) ?? '',
+        spaceId: (map['spaceId'] as String?) ?? '',
+        reviewerId: (map['reviewerId'] as String?) ?? '',
+        targetUserId: (map['targetUserId'] as String?) ?? '',
+        rating: (map['rating'] as num? ?? 5).toInt(),
+        comment: (map['comment'] as String?) ?? '',
+        createdAt: DateTime.tryParse((map['createdAt'] as String?) ?? '') ??
+            DateTime.now(),
+      );
 }
 
-// booking request entity linking a renter, owner, and space
+// A booking links a space with its renter and owner for a specific stay.
 class Booking {
   const Booking({
     required this.id,
@@ -259,30 +275,38 @@ class Booking {
   final DateTime? createdAt;
 
   Map<String, Object?> toMap() => {
-    'id': id, 'spaceId': spaceId, 'spaceTitle': spaceTitle,
-    'renterId': renterId, 'ownerId': ownerId,
-    'startDate': startDate.toUtc().toIso8601String(),
-    'endDate': endDate.toUtc().toIso8601String(),
-    'totalPrice': totalPrice, 'status': status.name, 'note': note,
-    'renterName': renterName,
-    if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
-  };
+        'id': id,
+        'spaceId': spaceId,
+        'spaceTitle': spaceTitle,
+        'renterId': renterId,
+        'ownerId': ownerId,
+        'startDate': startDate.toUtc().toIso8601String(),
+        'endDate': endDate.toUtc().toIso8601String(),
+        'totalPrice': totalPrice,
+        'status': status.name,
+        'note': note,
+        'renterName': renterName,
+        if (createdAt != null)
+          'createdAt': createdAt!.toUtc().toIso8601String(),
+      };
 
   factory Booking.fromMap(Map<String, dynamic> map, {String? docId}) => Booking(
-    id: (map['id'] as String?) ?? docId ?? '',
-    spaceId: (map['spaceId'] as String?) ?? '',
-    spaceTitle: (map['spaceTitle'] as String?) ?? '',
-    renterId: (map['renterId'] as String?) ?? '',
-    ownerId: (map['ownerId'] as String?) ?? '',
-    startDate: DateTime.tryParse((map['startDate'] as String?) ?? '') ?? DateTime.now(),
-    endDate: DateTime.tryParse((map['endDate'] as String?) ?? '') ?? DateTime.now(),
-    totalPrice: (map['totalPrice'] as num? ?? 0).toDouble(),
-    status: BookingStatus.values.firstWhere(
-      (s) => s.name == map['status'],
-      orElse: () => BookingStatus.pending,
-    ),
-    note: (map['note'] as String?) ?? '',
-    renterName: (map['renterName'] as String?) ?? '',
-    createdAt: DateTime.tryParse((map['createdAt'] as String?) ?? ''),
-  );
+        id: (map['id'] as String?) ?? docId ?? '',
+        spaceId: (map['spaceId'] as String?) ?? '',
+        spaceTitle: (map['spaceTitle'] as String?) ?? '',
+        renterId: (map['renterId'] as String?) ?? '',
+        ownerId: (map['ownerId'] as String?) ?? '',
+        startDate: DateTime.tryParse((map['startDate'] as String?) ?? '') ??
+            DateTime.now(),
+        endDate: DateTime.tryParse((map['endDate'] as String?) ?? '') ??
+            DateTime.now(),
+        totalPrice: (map['totalPrice'] as num? ?? 0).toDouble(),
+        status: BookingStatus.values.firstWhere(
+          (s) => s.name == map['status'],
+          orElse: () => BookingStatus.pending,
+        ),
+        note: (map['note'] as String?) ?? '',
+        renterName: (map['renterName'] as String?) ?? '',
+        createdAt: DateTime.tryParse((map['createdAt'] as String?) ?? ''),
+      );
 }

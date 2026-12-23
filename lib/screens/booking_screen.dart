@@ -1,10 +1,9 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import '../data/firebase_service.dart';
 import '../domain/booking_logic.dart';
 import '../domain/models.dart';
 import '../providers/app_providers.dart';
@@ -39,40 +38,62 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
   Future<void> _loadBookedDates() async {
     try {
-      final dates = await FirebaseService().getBookedDates(widget.space.id);
+      final dates =
+          await ref.read(repositoryProvider).getBookedDates(widget.space.id);
       if (mounted) setState(() => _bookedDates = dates);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      }
+    }
   }
 
   Future<void> chooseDate(bool isStart) async {
     final unavailable = _unavailableDates;
+    final today = _dateOnly(DateTime.now());
+    final last = today.add(const Duration(days: 365));
+    final first = isStart ? today : start.add(const Duration(days: 1));
+    final limit = isStart ? last.subtract(const Duration(days: 1)) : last;
+    // Checkout is exclusive. Another stay can begin on our checkout day.
+    bool selectable(DateTime day) => isStart
+        ? !unavailable.contains(BookingLogic.formatDateKey(day))
+        : !BookingLogic.datesBetween(start, day).any(unavailable.contains);
     var candidate = isStart ? start : end;
-    for (var i = 0; i < 365; i++) {
-      if (!unavailable.contains(BookingLogic.formatDateKey(candidate))) break;
+    if (candidate.isBefore(first) ||
+        candidate.isAfter(limit) ||
+        !selectable(candidate)) candidate = first;
+    while (!candidate.isAfter(limit) && !selectable(candidate)) {
       candidate = candidate.add(const Duration(days: 1));
     }
-
+    if (candidate.isAfter(limit)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content:
+              Text('No available dates. Choose a different start or space.')));
+      return;
+    }
     final selected = await showDatePicker(
-      context: context,
-      initialDate: candidate,
-      firstDate: _dateOnly(DateTime.now()),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-      selectableDayPredicate: (day) =>
-          !unavailable.contains(BookingLogic.formatDateKey(day)),
-    );
-    if (selected != null) {
+        context: context,
+        initialDate: candidate,
+        firstDate: first,
+        lastDate: limit,
+        selectableDayPredicate: selectable);
+    if (mounted && selected != null) {
       setState(() {
         if (isStart) {
           start = _dateOnly(selected);
-          if (!end.isAfter(start)) end = start.add(const Duration(days: 1));
-        } else if (selected.isAfter(start)) {
+          if (!end.isAfter(start) ||
+              BookingLogic.datesBetween(start, end).any(unavailable.contains)) {
+            end = start.add(const Duration(days: 1));
+          }
+        } else {
           end = _dateOnly(selected);
         }
       });
     }
   }
 
-  // check internet, verify dates are free, and submit booking transaction
+  // Check dates here for quick feedback. The server checks again before saving.
   Future<void> submit() async {
     setState(() => sending = true);
     try {
@@ -92,23 +113,18 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           'Selected dates include blocked date ${blockedConflict.first}.',
         );
       }
-
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) throw Exception('Please login again.');
-
       final currentProfile = ref.read(currentUserProvider);
-      final renterName = currentProfile?.name.isNotEmpty == true
-          ? currentProfile!.name
-          : (user.displayName?.isNotEmpty == true
-              ? user.displayName!
-              : (user.email ?? 'Renter'));
+      if (currentProfile == null) throw Exception('Please sign in again.');
+      final renterName = currentProfile.name.isEmpty
+          ? currentProfile.email
+          : currentProfile.name;
 
       final id = const Uuid().v4();
       final booking = Booking(
         id: id,
         spaceId: widget.space.id,
         spaceTitle: widget.space.title,
-        renterId: user.uid,
+        renterId: currentProfile.id,
         ownerId: widget.space.ownerId,
         startDate: start,
         endDate: end,
@@ -119,7 +135,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         createdAt: DateTime.now(),
       );
 
-      await FirebaseService().createBookingRequest(booking);
+      await ref.read(repositoryProvider).createBookingRequest(booking);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -130,7 +146,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(content: Text(friendlyError(e))),
         );
       }
     } finally {
@@ -146,6 +162,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final days = BookingLogic.datesBetween(start, end).length;
     final total = BookingLogic.calculateTotal(widget.space, start, end);
     return Scaffold(
       appBar: AppBar(title: const Text('Booking request')),
@@ -165,83 +182,17 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             style: const TextStyle(color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: Card(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => chooseDate(true),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Check-in',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              const Icon(Icons.calendar_today, size: 16),
-                              const SizedBox(width: 6),
-                              Text(
-                                BookingLogic.formatDateKey(start),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Card(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => chooseDate(false),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Check-out',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              const Icon(Icons.calendar_today, size: 16),
-                              const SizedBox(width: 6),
-                              Text(
-                                BookingLogic.formatDateKey(end),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          Card(
+              child: Column(children: [
+            for (final arrival in [true, false])
+              ListTile(
+                  leading: const Icon(Icons.date_range_outlined),
+                  title: Text(arrival ? 'Check-in' : 'Check-out'),
+                  subtitle:
+                      Text(BookingLogic.formatDateKey(arrival ? start : end)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => chooseDate(arrival))
+          ])),
           const SizedBox(height: 12),
           TextField(
             controller: note,
@@ -286,10 +237,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Estimated total',
-                    style: TextStyle(fontSize: 15, color: Color(0xFF475569)),
-                  ),
+                  Expanded(
+                      child: Text(
+                          'PKR ${widget.space.price.toStringAsFixed(0)} \u00d7 $days ${days == 1 ? 'day' : 'days'}')),
                   Text(
                     'PKR ${total.toStringAsFixed(0)}',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -303,8 +253,15 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           ),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: sending ? null : submit,
-            child: Text(sending ? 'Sending...' : 'Send booking request'),
+            onPressed:
+                sending || ref.watch(connectionProvider).valueOrNull == false
+                    ? null
+                    : submit,
+            child: Text(ref.watch(connectionProvider).valueOrNull == false
+                ? 'Connect to send request'
+                : sending
+                    ? 'Sending...'
+                    : 'Send booking request'),
           ),
         ],
       ),

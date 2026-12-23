@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 part 'local_database.g.dart';
 
-// sqlite table definition for offline cached listings
+// Drift stores listing details on the phone so renters can search offline.
 class CachedSpaces extends Table {
   TextColumn get id => text()();
   TextColumn get ownerId => text()();
@@ -46,7 +46,7 @@ class LocalDatabase extends _$LocalDatabase {
     });
   }
 
-// replace the whole cache in a transaction so deleted/archived spaces are removed
+  // Deleting and inserting in one transaction keeps the old list safe if a write fails.
   Future<void> replaceSpaces(List<CachedSpacesCompanion> spaces) async {
     await transaction(() async {
       await delete(cachedSpaces).go();

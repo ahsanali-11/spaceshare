@@ -11,7 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../core/external_launcher.dart';
 import '../core/space_image.dart';
 import '../core/space_map.dart';
-import '../data/firebase_service.dart';
+
 import '../domain/booking_logic.dart';
 import '../domain/models.dart';
 import '../providers/app_providers.dart';
@@ -83,6 +83,7 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
       imageQuality: 65,
     );
     if (picked.isEmpty) return;
+    // Keep the bytes for the preview and the original file for upload when the owner taps Save.
     final loaded = <({XFile file, Uint8List bytes})>[];
     for (final item in picked) {
       loaded.add((file: item, bytes: await item.readAsBytes()));
@@ -154,7 +155,8 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
     } else if (address.text.trim().isEmpty) {
       error = 'Please enter the street address.';
     } else if (normalizedPhone.length < 10) {
-      error = 'Please enter a valid contact / WhatsApp number (at least 10 digits).';
+      error =
+          'Please enter a valid contact / WhatsApp number (at least 10 digits).';
     } else if (parsedPrice == null || parsedPrice <= 0) {
       error = 'Please enter a valid price per day (PKR).';
     } else if (parsedCapacity == null || parsedCapacity < 1) {
@@ -173,7 +175,8 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
 
     setState(() => saving = true);
     try {
-      final service = FirebaseService();
+      final service = ref.read(repositoryProvider);
+      // Reuse the listing ID when editing so we update the same space instead of creating a duplicate.
       final spaceId = widget.existingSpace?.id ?? const Uuid().v4();
       final uploadedUrls = _newImages.isEmpty
           ? const <String>[]
@@ -181,6 +184,7 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
               spaceId,
               _newImages.map((e) => e.file).toList(),
             );
+      // Keep the photos the owner left in place and add the new ones.
       final allImageUrls = [..._existingImageUrls, ...uploadedUrls];
 
       final space = Space(
@@ -218,7 +222,8 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save listing: $e')),
+          SnackBar(
+              content: Text('Could not save listing: ${friendlyError(e)}')),
         );
       }
     } finally {
@@ -231,7 +236,7 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
     if (existing == null) return;
     setState(() => saving = true);
     try {
-      await FirebaseService().archiveSpace(existing.id);
+      await ref.read(repositoryProvider).setArchived(existing.id, true);
       ref.invalidate(spacesProvider);
       ref.invalidate(ownerSpacesProvider(widget.user.id));
       if (mounted) {
@@ -243,7 +248,8 @@ class _ManageListingScreenState extends ConsumerState<ManageListingScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not archive listing: $e')),
+          SnackBar(
+              content: Text('Could not archive listing: ${friendlyError(e)}')),
         );
       }
     } finally {

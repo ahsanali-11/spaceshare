@@ -1,10 +1,9 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/profile_avatar.dart';
 import 'package:image_picker/image_picker.dart';
+import 'explore_screen.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/space_image.dart';
-import '../data/firebase_service.dart';
 import '../domain/models.dart';
 import '../providers/app_providers.dart';
 import 'auth_screen.dart';
@@ -18,36 +17,34 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  bool _uploadingPhoto = false;
-
-  // let the user pick a new profile photo from gallery and save it to firestore
-  Future<void> _pickProfilePhoto(AppUser currentUser) async {
-    if (_uploadingPhoto) return;
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 600,
-      imageQuality: 70,
-    );
-    if (picked == null) return;
-
-    setState(() => _uploadingPhoto = true);
+  bool uploading = false;
+  Future<void> choosePhoto(AppUser user) async {
+    setState(() => uploading = true);
     try {
-      final service = FirebaseService();
-      final photoUrl = await service.uploadProfileImage(currentUser.id, picked);
-      final updatedUser = currentUser.copyWith(photoUrl: photoUrl);
-      await service.saveUser(updatedUser);
-      ref.read(currentUserProvider.notifier).state = updatedUser;
+      final file = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 600,
+          maxHeight: 600,
+          imageQuality: 75);
+      // The user may cancel or leave this screen while the gallery is open.
+      if (file == null || !mounted) return;
+      final url =
+          await ref.read(repositoryProvider).uploadProfileImage(user.id, file);
       if (!mounted) return;
+      final current = ref.read(currentUserProvider) ?? widget.user;
+      // Only update the profile if the same person is still signed in.
+      if (current.id != user.id) return;
+      ref.read(currentUserProvider.notifier).state =
+          current.copyWith(profileImageUrl: url);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile picture updated.')),
-      );
+          const SnackBar(content: Text('Profile photo updated.')));
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update photo: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      }
     } finally {
-      if (mounted) setState(() => _uploadingPhoto = false);
+      if (mounted) setState(() => uploading = false);
     }
   }
 
@@ -66,51 +63,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
-                  GestureDetector(
-                    onTap: _uploadingPhoto
-                        ? null
-                        : () => _pickProfilePhoto(activeUser),
-                    child: Stack(
-                      children: [
-                        ClipOval(
-                          child: activeUser.photoUrl.isNotEmpty
-                              ? SpaceImage(
-                                  source: activeUser.photoUrl,
-                                  width: 88,
-                                  height: 88,
-                                  fallbackIconSize: 40,
-                                )
-                              : const CircleAvatar(
-                                  radius: 44,
-                                  child: Icon(Icons.person, size: 44),
-                                ),
-                        ),
-                        Positioned(
-                          bottom: 0,
-                          right: 0,
-                          child: CircleAvatar(
-                            radius: 15,
-                            backgroundColor: const Color(0xFF12345A),
-                            child: _uploadingPhoto
-                                ? const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.camera_alt,
-                                    size: 14,
-                                    color: Colors.white,
-                                  ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  ProfileAvatar(activeUser.profileImageUrl, size: 88),
+                  TextButton.icon(
+                      onPressed:
+                          uploading ? null : () => choosePhoto(activeUser),
+                      icon: const Icon(Icons.add_a_photo_outlined),
+                      label: Text(uploading
+                          ? 'Uploading...'
+                          : activeUser.profileImageUrl.isEmpty
+                              ? 'Upload photo'
+                              : 'Change photo')),
                   Text(
                     activeUser.name,
                     style: Theme.of(context)
@@ -173,6 +135,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 20),
+          if (activeUser.role == UserRole.renter)
+            Card(
+                child: ListTile(
+                    leading: const Icon(Icons.bookmark_border),
+                    title: const Text('Saved spaces'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) =>
+                                const ExploreScreen(savedOnly: true))))),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
@@ -182,7 +155,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             // sign out of firebase and clear local user state
             onPressed: () async {
-              await FirebaseAuth.instance.signOut();
+              await ref.read(repositoryProvider).signOut();
               ref.read(currentUserProvider.notifier).state = null;
               ref.invalidate(ownerSpacesProvider(activeUser.id));
               if (context.mounted) {

@@ -10,7 +10,8 @@ import '../providers/app_providers.dart';
 import 'space_details_screen.dart';
 
 class ExploreScreen extends ConsumerStatefulWidget {
-  const ExploreScreen({super.key});
+  const ExploreScreen({super.key, this.savedOnly = false});
+  final bool savedOnly;
 
   @override
   ConsumerState<ExploreScreen> createState() => _ExploreScreenState();
@@ -21,7 +22,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   String _searchQuery = '';
   String _categoryFilter = 'all';
 
-  // filter loaded spaces by selected category and search query
+  // Filter the list already on the phone so typing still works offline.
   List<Space> _filterSpaces(List<Space> items) {
     final query = _searchQuery.trim().toLowerCase();
     return items.where((space) {
@@ -82,17 +83,17 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     );
   }
 
-  Widget _buildListingCard(Space space) {
+  Widget _buildListingCard(Space space, bool isWide) {
     final images = space.allImages;
-    final categoryLabel = space.category == 'venue' ? 'Event Venue' : 'Guest Room';
-    final isWide = MediaQuery.sizeOf(context).width >= 650;
+    final categoryLabel =
+        space.category == 'venue' ? 'Event Venue' : 'Guest Room';
 
     final imageBox = Stack(
       children: [
         SpaceImage(
           source: images.isNotEmpty ? images.first : '',
           width: isWide ? 240 : double.infinity,
-          height: isWide ? 165 : 180,
+          height: isWide ? 180 : 208,
           fallbackIconSize: 48,
         ),
         Positioned(
@@ -114,12 +115,11 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
             ),
           ),
         ),
-        if (!isWide)
-          Positioned(
-            bottom: 10,
-            right: 10,
-            child: _priceTag(space.price),
-          ),
+        Positioned(
+          bottom: 10,
+          right: 10,
+          child: _priceTag(space.price),
+        ),
       ],
     );
 
@@ -172,26 +172,12 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 color: Color(0xFF64748B),
               ),
               const SizedBox(width: 4),
-              Text(
-                '${space.city} • Capacity ${space.capacity}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF475569),
-                    ),
-              ),
-              const Spacer(),
-              if (space.ownerName.isNotEmpty)
-                Text(
-                  'Host: ${space.ownerName}',
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF159D98),
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-              if (isWide) ...[
-                const SizedBox(width: 12),
-                _priceTag(space.price),
-              ],
+              Expanded(
+                  child: Text(
+                      '${space.city} \u00b7 Up to ${space.capacity} guests',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall)),
             ],
           ),
         ],
@@ -231,7 +217,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
           'PKR ${price.toStringAsFixed(0)} / day',
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 12,
+            fontSize: 14,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -240,37 +226,49 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   @override
   Widget build(BuildContext context) {
     final spaces = ref.watch(spacesProvider);
-    final isOffline = ref.watch(isOfflineModeProvider);
+    final saved = ref.watch(savedProvider);
+    final isOffline = ref.watch(isOfflineModeProvider) ||
+        ref.watch(connectionProvider).valueOrNull == false;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Explore spaces'),
+        title: Text(widget.savedOnly ? 'Saved spaces' : 'Explore spaces'),
         actions: [
-          IconButton(
-            tooltip: 'Refresh listings',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => ref.invalidate(spacesProvider),
-          ),
+          if (!widget.savedOnly)
+            IconButton(
+                tooltip: 'Saved spaces',
+                icon: const Icon(Icons.bookmark_border),
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const ExploreScreen(savedOnly: true)))),
           IconButton(
             tooltip: _showMap ? 'Show list' : 'Show map',
             icon: Icon(_showMap ? Icons.list : Icons.map_outlined),
-            onPressed: () => setState(() => _showMap = !_showMap),
+            onPressed:
+                isOffline ? null : () => setState(() => _showMap = !_showMap),
           ),
         ],
       ),
       body: Column(
         children: [
-          if (isOffline)
-            MaterialBanner(
-              content: const Text('Offline mode — showing saved listings'),
-              leading: const Icon(Icons.cloud_off),
-              actions: [
-                TextButton(
-                  onPressed: () => ref.invalidate(spacesProvider),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
+          if (isOffline || saved.hasError)
+            Material(
+                color: const Color(0xFFE3F3F1),
+                child: ListTile(
+                    dense: true,
+                    leading: Icon(
+                        saved.hasError ? Icons.sync_problem : Icons.cloud_off),
+                    title: Text(saved.hasError
+                        ? friendlyError(saved.error!)
+                        : 'Offline \u00b7 Showing cached spaces'),
+                    trailing: IconButton(
+                        tooltip: 'Retry',
+                        icon: const Icon(Icons.refresh),
+                        onPressed: () {
+                          ref.invalidate(spacesProvider);
+                          ref.invalidate(savedProvider);
+                        }))),
           Container(
             color: Colors.white,
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -278,19 +276,21 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
               children: [
                 TextField(
                   decoration: const InputDecoration(
-                    hintText: 'Search by title or city...',
+                    hintText: 'Search by name or city',
                     prefixIcon: Icon(Icons.search),
                     isDense: true,
                   ),
                   onChanged: (v) => setState(() => _searchQuery = v),
                 ),
                 const SizedBox(height: 8),
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.center,
                   children: [
                     ChoiceChip(
                       label: const Text('All'),
                       selected: _categoryFilter == 'all',
-                      onSelected: (_) => setState(() => _categoryFilter = 'all'),
+                      onSelected: (_) =>
+                          setState(() => _categoryFilter = 'all'),
                     ),
                     const SizedBox(width: 8),
                     ChoiceChip(
@@ -314,24 +314,61 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
           Expanded(
             child: spaces.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Could not load spaces: $e')),
+              error: (e, _) => Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(friendlyError(e)),
+                TextButton(
+                    onPressed: () => ref.invalidate(spacesProvider),
+                    child: const Text('Retry'))
+              ])),
               data: (allItems) {
-                final items = _filterSpaces(allItems);
+                if (widget.savedOnly && saved.isLoading) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (widget.savedOnly && saved.hasError) {
+                  return const Center(child: Text('Saved spaces unavailable.'));
+                }
+                // Saved spaces uses the same search and category filters as Explore.
+                final items = _filterSpaces(widget.savedOnly
+                    ? allItems
+                        .where((s) => saved.valueOrNull?.contains(s.id) == true)
+                        .toList()
+                    : allItems);
                 if (items.isEmpty) {
                   return Center(
-                    child: Text(
-                      allItems.isEmpty
-                          ? 'No spaces yet. Owners can add the first listing.'
-                          : 'No spaces match your search/filter.',
-                    ),
-                  );
+                      child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(children: [
+                            Text(
+                                _categoryFilter != 'all' ||
+                                        _searchQuery.isNotEmpty
+                                    ? 'No matches. Try a different city or category.'
+                                    : isOffline
+                                        ? 'No cached listings here. Reconnect to refresh.'
+                                        : widget.savedOnly
+                                            ? 'Open a space and tap Save to see it here.'
+                                            : 'No spaces available yet.',
+                                textAlign: TextAlign.center),
+                            TextButton(
+                                onPressed: () => ref.invalidate(spacesProvider),
+                                child: const Text('Refresh'))
+                          ])));
                 }
-                if (_showMap) return _buildMap(items);
-                return ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) => _buildListingCard(items[index]),
-                );
+                if (_showMap && !isOffline) return _buildMap(items);
+                return RefreshIndicator(
+                    onRefresh: () async {
+                      await ref
+                          .refresh(spacesProvider.future)
+                          .catchError((_) => <Space>[]);
+                    },
+                    child: ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) => LayoutBuilder(
+                          builder: (_, limits) => _buildListingCard(
+                              items[index], limits.maxWidth >= 640)),
+                    ));
               },
             ),
           ),

@@ -47,6 +47,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     final owner = activeUser.role == UserRole.owner;
+    // Count pending requests for the badge even while the owner is on another tab.
+    final pending = owner
+        ? ref
+                .watch(ownerBookingsProvider(activeUser.id))
+                .valueOrNull
+                ?.where((b) => b.status == BookingStatus.pending)
+                .length ??
+            0
+        : 0;
     final pages = owner
         ? [
             OwnerDashboardScreen(user: activeUser),
@@ -69,8 +78,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             icon: Icon(owner ? Icons.dashboard_outlined : Icons.search),
             label: owner ? 'Dashboard' : 'Explore',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
+          NavigationDestination(
+            icon: Badge.count(
+                count: pending,
+                isLabelVisible: pending > 0,
+                child: const Icon(Icons.calendar_month_outlined)),
             label: 'Bookings',
           ),
           const NavigationDestination(
